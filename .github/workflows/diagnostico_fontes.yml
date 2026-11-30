@@ -1,0 +1,84 @@
+# Diagnostico de fontes -- EXCLUSIVAMENTE MANUAL (Fase 1B.1A)
+#
+# - Apenas workflow_dispatch: sem schedule, push, pull_request ou
+#   pull_request_target. Pela documentacao do GitHub, workflow_dispatch so
+#   fica disponivel quando o workflow existe na branch padrao.
+# - Sem secrets, permissao somente leitura, sem publicacao e sem commits.
+# - O unico input e a escolha de um GRUPO predefinido (choice); nao ha URLs
+#   livres. O script revalida o grupo e a allowlist de hosts.
+# - Actions fixadas por SHA completo verificado no repositorio oficial em
+#   30/11/2026.
+name: Diagnóstico de fontes (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      grupo:
+        description: "Grupo predefinido de fontes a diagnosticar"
+        type: choice
+        required: true
+        default: florestal
+        options:
+          - florestal
+          - oficial_brasileiro
+          - imprensa_nacional
+          - imprensa_internacional
+          - completo
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnostico-fontes
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  diagnostico:
+    name: Diagnóstico de fontes (ubuntu-24.04, Python 3.12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (sem persistir credenciais)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Instalação reproduzível (locks com hashes)
+        run: |
+          python -m venv .venv-diag
+          .venv-diag/bin/python -m pip install --require-hashes --no-deps -r requirements/dev.lock -r requirements/build.lock
+          .venv-diag/bin/python -m pip install --no-deps --no-build-isolation -e .
+          .venv-diag/bin/python -m pip check
+
+      - name: Validar configuração do diagnóstico (sem rede)
+        run: .venv-diag/bin/python scripts/diagnosticar_fontes.py --validar-config
+
+      - name: Executar diagnóstico do grupo selecionado
+        env:
+          GRUPO: ${{ inputs.grupo }}
+        run: |
+          .venv-diag/bin/python scripts/diagnosticar_fontes.py --grupo "$GRUPO" --saida "$RUNNER_TEMP/diagnostico"
+          cat "$RUNNER_TEMP/diagnostico/diagnostico_fontes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enviar relatórios como artefato (retenção de 7 dias)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostico-fontes
+          path: |
+            ${{ runner.temp }}/diagnostico/diagnostico_fontes.json
+            ${{ runner.temp }}/diagnostico/diagnostico_fontes.md
+          retention-days: 7
+          if-no-files-found: error

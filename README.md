@@ -41,6 +41,9 @@ ferramentas/
 auditoria/
   docs-baseline-9d2f2d9.sha256  # hashes SHA-256 completos de docs/ na baseline
 .github/workflows/ci.yml  # CI (somente verificação; sem deploy, coleta ou secrets)
+.github/workflows/diagnostico_fontes.yml  # diagnóstico de fontes, SOMENTE manual (Fase 1B.1A)
+scripts/diagnosticar_fontes.py            # ferramenta temporária de diagnóstico (stdlib)
+config/diagnostico_fontes.yaml            # allowlist e endpoints CANDIDATOS do diagnóstico
 config/
   temas.yaml              # 7 temas editoriais
   fontes.yaml             # cadastro de fontes (nenhuma habilitada para coleta)
@@ -246,6 +249,92 @@ Fase 6, a política deverá evoluir para permitir, de forma controlada, novas
 edições, atualização autorizada do manifesto e do portal e revisões
 históricas aprovadas. Isso ainda não está implementado.
 
+## Diagnóstico de fontes (Fase 1B.1A)
+
+Ferramenta **temporária e exclusivamente diagnóstica** para verificar, a partir
+do GitHub Actions, se as fontes respondem e em que formato. **Não** coleta
+notícias, **não** gera briefing, **não** publica, **não** habilita fontes e
+**não** altera `config/fontes.yaml`, `temas.yaml` ou `regras.yaml`.
+
+- **Configuração separada:** `config/diagnostico_fontes.yaml`, com a allowlist
+  de hosts, os grupos e os endpoints candidatos. Cada candidato tem
+  proveniência e justificativa e começa como `nao_confirmado`.
+- **Grupos (únicos valores aceitos):**
+  - `florestal` (padrão): as 5 fontes obrigatórias;
+  - `oficial_brasileiro`;
+  - `imprensa_nacional`;
+  - `imprensa_internacional`;
+  - `completo`: as 25 fontes de `fontes.yaml`.
+
+  O workflow não aceita URLs nem comandos livres.
+- **Segurança:** só a biblioteca padrão, sem dependência nova.
+  - Somente `https` na porta 443, para hosts da allowlist, sem credenciais na
+    URL e sem IP literal.
+  - DNS resolvido **uma vez** por requisição. **Todos** os IPs precisam ser
+    públicos; são bloqueados loopback, redes privadas, link-local, multicast,
+    reservados, CGNAT, metadados de nuvem e IPv4 mapeado em IPv6.
+  - A conexão TCP é aberta **para o IP já validado**, sem nova resolução (o
+    que neutraliza DNS rebinding), e o IP do par é conferido depois de
+    conectar.
+  - TLS com verificação de certificado e de hostname (SNI = host autorizado),
+    no mínimo TLS 1.2.
+  - Redirecionamentos são **registrados e não seguidos**.
+  - O conteúdo retornado nunca é executado nem usado para montar comandos.
+- **Limites:**
+  - uma requisição por vez, no mínimo 2 s entre requisições ao mesmo host;
+  - conexão em 5 s, leitura em 10 s, 20 s no total por requisição;
+  - até 2 MiB recebidos e 2 MiB descomprimidos (proteção contra bomba de
+    compressão);
+  - até 6 requisições por host por execução, sem retries automáticos;
+  - um HTTP 429 interrompe as consultas àquele host e registra o
+    `Retry-After`;
+  - workflow limitado a 15 min.
+- **robots.txt:** é consultado antes dos caminhos de conteúdo.
+  - Se proibir o caminho, o caminho não é acessado.
+  - Se não puder ser avaliado (403, 5xx, falha de rede), o conteúdo **não** é
+    consultado.
+  - 404 significa ausência de regras.
+  - robots.txt **não** é autorização jurídica.
+- **Inspeção:**
+  - feeds (RSS 2.0, RSS 1.0/RDF, Atom) analisados com expat endurecido: DTD e
+    entidades rejeitadas, limites de profundidade e de quantidade de
+    elementos, no máximo 5 itens;
+  - do feed, registra-se apenas a **presença** de campos e o **formato** das
+    datas (RFC 2822, ISO 8601 com ou sem offset, data sem horário, texto
+    localizado), além do valor bruto da data;
+  - do HTML, registram-se `rel=alternate` (como candidatos, **não seguidos**),
+    JSON-LD `datePublished`/`dateModified`, `canonical`, indícios de JavaScript,
+    CAPTCHA e autenticação, e links de termos.
+  - Títulos, descrições, HTML ou XML integrais **nunca** são gravados.
+- **Artefatos:** `diagnostico_fontes.json` (schema versionado, validado antes de
+  gravar) e `diagnostico_fontes.md`. São enviados como artefato com retenção de
+  7 dias. Como o **repositório é público**, logs e artefatos não são
+  armazenamento confidencial.
+- **"Tecnicamente confirmado"** = HTTP 200 no formato esperado (feed com pelo
+  menos 1 item, ou página HTML sem indício de CAPTCHA ou login). Isso **não**
+  significa fonte autorizada nem habilitada: os termos de uso exigem avaliação
+  humana, e a habilitação depende de alteração aprovada em `fontes.yaml`.
+
+**Interpretação das falhas:** `erro_dns`, `timeout`, `erro_tls` e
+`erro_conexao` são problemas de acesso, **não** inexistência da fonte. `403` é
+`bloqueio_acesso`, **não** necessariamente paywall. Uma falha de configuração,
+de segurança ou de geração do relatório encerra o script com código 2, e o
+workflow falha. Um host inacessível não derruba o workflow.
+
+Execução local, somente validação, sem rede:
+
+```bash
+.venv/bin/python scripts/diagnosticar_fontes.py --validar-config
+```
+
+Os testes (`tests/test_diagnostico_fontes.py`) rodam offline, com DNS,
+conexões e relógio simulados. Execução manual futura: Actions → "Diagnóstico de
+fontes (manual)" → Run workflow → escolher o grupo. Pela documentação do
+GitHub, `workflow_dispatch` **só fica disponível depois que o workflow está na
+branch padrão** (`main`). O cliente conecta diretamente, sem proxy. Por isso
+ele não funciona em ambientes que exigem proxy de saída, como o ambiente de
+desenvolvimento usado na Fase 1B.1.
+
 ## Regras temporais aprovadas
 
 - Fuso: `America/Sao_Paulo` (IANA via `zoneinfo`; nunca offset fixo UTC−3).
@@ -437,9 +526,11 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
 | Fase | Escopo | Estado |
 |---|---|---|
 | 0 | Diagnóstico e baseline | concluída |
-| 1A | Fundação técnica e regras temporais | em revisão (PR #1) |
-| 1A.1 | Correções de contratos, portabilidade e configuração | em revisão (PR #1) |
-| 1A.2 | CI e reprodutibilidade | **etapa atual** |
+| 1A | Fundação técnica e regras temporais | integrada à main (PR #1) |
+| 1A.1 | Correções de contratos, portabilidade e configuração | integrada à main (PR #1) |
+| 1A.2 | CI e reprodutibilidade | integrada à main (PR #1) |
+| 1B.1 | Investigação documental das fontes | concluída com ressalvas (acesso bloqueado no ambiente de desenvolvimento) |
+| 1B.1A | Diagnóstico operacional via GitHub Actions | **etapa atual** (implementado localmente; não executado) |
 | 1B | Coletores RSS e fontes diretas (com proteção SSRF) | não iniciada |
 | 1C | Workflow experimental de coleta | não iniciada |
 | 1D | Avaliação e integração de API de pesquisa | não iniciada |

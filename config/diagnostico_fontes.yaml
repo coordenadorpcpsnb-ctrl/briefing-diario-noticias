@@ -1,0 +1,360 @@
+# Configuracao EXCLUSIVA do diagnostico de fontes (Fase 1B.1A).
+#
+# - Separada da configuracao operacional (fontes.yaml, temas.yaml, regras.yaml),
+#   que NAO e alterada nem lida para habilitar nada.
+# - Todo endpoint comeca como "nao_confirmado". Um resultado positivo do
+#   diagnostico NAO altera este arquivo nem habilita a fonte.
+# - Somente hosts desta allowlist podem ser consultados; o workflow nao aceita
+#   URLs livres.
+# - proveniencia:
+#     cadastro_fontes_yaml                        URL cadastrada em fontes.yaml
+#     documentacao_oficial_via_busca              pagina oficial localizada na pesquisa da Fase 1B.1
+#     hipotese_agregador_terceiro_dominio_oficial URL no dominio oficial citada por agregador de terceiros
+#     hipotese_padrao_url                         padrao comum (ex.: WordPress /feed/); NAO prova existencia
+#     hipotese_dominio_alternativo_busca          dominio alternativo observado em resultados de busca
+#     hipotese_conhecimento_previo                endereco conhecido previamente, nao verificado
+versao: 1
+
+# Identificacao do cliente (sem dados pessoais do responsavel).
+user_agent: "briefing-diagnostico-fontes/0.1 (diagnostico tecnico de feeds; baixa frequencia)"
+
+limites:
+  intervalo_min_host_s: 2.0
+  timeout_conexao_s: 5.0
+  timeout_leitura_s: 10.0
+  timeout_total_requisicao_s: 20.0
+  max_bytes_resposta: 2097152
+  max_bytes_descomprimidos: 2097152
+  max_requisicoes_por_host: 6
+  max_itens_inspecionados: 5
+  max_profundidade_xml: 64
+  max_elementos_xml: 200000
+
+grupo_padrao: florestal
+
+grupos:
+  florestal: [mais_floresta, malinovski, imaflora, embrapa_florestas, forests_news]
+  oficial_brasileiro: [agencia_brasil, banco_central, ibge, ministerio_fazenda, ministerio_mdic, ministerio_mma, instituto_aco_brasil, iba]
+  imprensa_nacional: [valor_economico, folha_de_s_paulo, estadao, o_globo, g1, infomoney]
+  imprensa_internacional: [reuters, associated_press, bloomberg, financial_times, wall_street_journal, bbc]
+  # "completo" = as 25 fontes de fontes.yaml (calculado pelo script).
+
+hosts_autorizados:
+  - maisfloresta.com.br
+  - malinovski.com.br
+  - imaflora.org
+  - www.embrapa.br
+  - www.embrapa.gov.br
+  - www.alice.cnptia.embrapa.br
+  - www.forestsnews.org
+  - forestsnews.cifor.org
+  - agenciabrasil.ebc.com.br
+  - www.bcb.gov.br
+  - www.ibge.gov.br
+  - agenciadenoticias.ibge.gov.br
+  - www.gov.br
+  - www.acobrasil.org.br
+  - iba.org
+  - valor.globo.com
+  - www1.folha.uol.com.br
+  - feeds.folha.uol.com.br
+  - www.estadao.com.br
+  - oglobo.globo.com
+  - g1.globo.com
+  - www.infomoney.com.br
+  - www.reuters.com
+  - apnews.com
+  - www.bloomberg.com
+  - www.ft.com
+  - www.wsj.com
+  - www.bbc.com
+  - feeds.bbci.co.uk
+
+endpoints:
+  # ---------------- Florestais obrigatorias ----------------
+  - source_id: mais_floresta
+    url: "https://maisfloresta.com.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial fornecida pelo responsavel; procurar link rel=alternate e JSON-LD."
+    restricoes: "Termos de uso nao localizados."
+  - source_id: mais_floresta
+    url: "https://maisfloresta.com.br/feed/"
+    tipo: rss
+    proveniencia: hipotese_padrao_url
+    estado: nao_confirmado
+    justificativa: "Padrao WordPress; so valido se a resposta for feed com itens."
+    restricoes: "Hipotese; plataforma do site nao verificada."
+  - source_id: malinovski
+    url: "https://malinovski.com.br/noticias/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Listagem de noticias fornecida pelo responsavel."
+    restricoes: "Termos de uso nao localizados."
+  - source_id: malinovski
+    url: "https://malinovski.com.br/feed/"
+    tipo: rss
+    proveniencia: hipotese_padrao_url
+    estado: nao_confirmado
+    justificativa: "Padrao WordPress; so valido se a resposta for feed com itens."
+    restricoes: "Hipotese; plataforma do site nao verificada."
+  - source_id: imaflora
+    url: "https://imaflora.org/noticias"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Listagem fornecida pelo responsavel; Fase 0 indicou possivel dependencia de JavaScript."
+    restricoes: "Termos de uso/licenca nao localizados."
+  - source_id: embrapa_florestas
+    url: "https://www.embrapa.br/web/florestas/noticias"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "URL cadastrada; verificar redirecionamento para embrapa.gov.br."
+    restricoes: "Termos nao localizados."
+  - source_id: embrapa_florestas
+    url: "https://www.embrapa.gov.br/web/portal/busca-de-noticias"
+    tipo: pagina_html
+    proveniencia: hipotese_dominio_alternativo_busca
+    estado: nao_confirmado
+    justificativa: "Dominio embrapa.gov.br observado em resultados de busca da Fase 1B.1."
+    restricoes: "Hipotese de migracao de dominio; nao verificada."
+  - source_id: embrapa_florestas
+    url: "https://www.alice.cnptia.embrapa.br/alice/feed/rss_2.0/item/14"
+    tipo: rss
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Feed do repositorio Alice (comunidade Embrapa Florestas) localizado na busca."
+    restricoes: "Natureza: repositorio de PUBLICACOES tecnicas, NAO feed jornalistico; nao usar como noticia sem avaliacao."
+  - source_id: forests_news
+    url: "https://www.forestsnews.org/pt-br"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "URL cadastrada; verificar redirecionamento para forestsnews.cifor.org."
+    restricoes: "Licenca indicada em busca: CC BY-NC-SA 4.0 (clausula NC exige avaliacao)."
+  - source_id: forests_news
+    url: "https://forestsnews.cifor.org/"
+    tipo: pagina_html
+    proveniencia: hipotese_dominio_alternativo_busca
+    estado: nao_confirmado
+    justificativa: "Dominio observado em resultados de busca da Fase 1B.1."
+    restricoes: "Feed oficial nao localizado; feed de terceiro (follow.it) nao deve ser usado."
+
+  # ---------------- Oficiais brasileiras ----------------
+  - source_id: agencia_brasil
+    url: "https://agenciabrasil.ebc.com.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial; procurar link rel=alternate oficial."
+    restricoes: "Reproducao com credito para fins jornalisticos; uso comercial requer licenciamento (EBC)."
+  - source_id: agencia_brasil
+    url: "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml"
+    tipo: rss
+    proveniencia: hipotese_agregador_terceiro_dominio_oficial
+    estado: nao_confirmado
+    justificativa: "URL no dominio oficial citada por agregador (Feeder)."
+    restricoes: "Hipotese; conteudo de agencias parceiras pode ter reproducao proibida."
+  - source_id: banco_central
+    url: "https://www.bcb.gov.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial; site possivelmente dependente de JavaScript."
+    restricoes: "Termos nao verificados."
+  - source_id: banco_central
+    url: "https://www.bcb.gov.br/api/feed/sitebcb/sitefeeds/notasImprensa?ano=2026"
+    tipo: feed_desconhecido
+    proveniencia: hipotese_agregador_terceiro_dominio_oficial
+    estado: nao_confirmado
+    justificativa: "Endpoint citado por agregador (Feeder); parametro de ano sugere URL anual."
+    restricoes: "O proprio agregador indica que o BCB nao publica RSS oficial; hipotese."
+  - source_id: ibge
+    url: "https://agenciadenoticias.ibge.gov.br/agencia-noticias.html"
+    tipo: pagina_html
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Pagina da Agencia IBGE Noticias com link RSS mencionado na busca."
+    restricoes: "URL do feed nao identificada; termos nao verificados."
+  - source_id: ibge
+    url: "https://www.ibge.gov.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Termos nao verificados."
+  - source_id: ministerio_fazenda
+    url: "https://www.gov.br/pt-br/rss/o-que-e"
+    tipo: pagina_html
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Pagina oficial gov.br sobre RSS (comum aos ministerios); procurar lista de feeds."
+    restricoes: "Licenca gov.br citada em busca (CC BY-ND 3.0) nao confirmada."
+  - source_id: ministerio_fazenda
+    url: "https://www.gov.br/fazenda/pt-br/assuntos/noticias"
+    tipo: pagina_html
+    proveniencia: hipotese_padrao_url
+    estado: nao_confirmado
+    justificativa: "Padrao gov.br/<orgao>/pt-br/assuntos/noticias observado em links das edicoes historicas."
+    restricoes: "Hipotese; fontes.yaml mantem cadastro pendente."
+  - source_id: ministerio_mdic
+    url: "https://www.gov.br/mdic/pt-br/assuntos/noticias"
+    tipo: pagina_html
+    proveniencia: hipotese_padrao_url
+    estado: nao_confirmado
+    justificativa: "Padrao gov.br observado em links das edicoes historicas."
+    restricoes: "Hipotese; fontes.yaml mantem cadastro pendente."
+  - source_id: ministerio_mma
+    url: "https://www.gov.br/mma/pt-br/assuntos/noticias"
+    tipo: pagina_html
+    proveniencia: hipotese_padrao_url
+    estado: nao_confirmado
+    justificativa: "Padrao gov.br observado em links das edicoes historicas."
+    restricoes: "Hipotese; fontes.yaml mantem cadastro pendente."
+  - source_id: instituto_aco_brasil
+    url: "https://www.acobrasil.org.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Estatisticas publicadas em PDF; termos nao verificados."
+  - source_id: instituto_aco_brasil
+    url: "https://www.acobrasil.org.br/site/feed/"
+    tipo: rss
+    proveniencia: hipotese_padrao_url
+    estado: nao_confirmado
+    justificativa: "Caminho /site/wp-content observado nos PDFs sugere WordPress; feed e hipotese."
+    restricoes: "Hipotese; plataforma nao verificada."
+  - source_id: iba
+    url: "https://iba.org/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Termos nao verificados."
+  - source_id: iba
+    url: "https://iba.org/eng/releases"
+    tipo: pagina_html
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Pagina de releases localizada na busca (itens antigos observados)."
+    restricoes: "Pode estar desatualizada."
+
+  # ---------------- Imprensa nacional ----------------
+  - source_id: valor_economico
+    url: "https://valor.globo.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Possivel paywall; termos nao verificados."
+  - source_id: folha_de_s_paulo
+    url: "https://www1.folha.uol.com.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Possivel paywall; termos nao verificados."
+  - source_id: folha_de_s_paulo
+    url: "https://feeds.folha.uol.com.br/emcimadahora/rss091.xml"
+    tipo: rss
+    proveniencia: hipotese_conhecimento_previo
+    estado: nao_confirmado
+    justificativa: "Endereco previamente conhecido; nao confirmado na busca da Fase 1B.1."
+    restricoes: "Hipotese."
+  - source_id: estadao
+    url: "https://www.estadao.com.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Possivel paywall; termos nao verificados."
+  - source_id: o_globo
+    url: "https://oglobo.globo.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Possivel paywall; termos nao verificados."
+  - source_id: g1
+    url: "https://g1.globo.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Termos nao verificados."
+  - source_id: g1
+    url: "https://g1.globo.com/rss/g1/economia/"
+    tipo: rss
+    proveniencia: hipotese_agregador_terceiro_dominio_oficial
+    estado: nao_confirmado
+    justificativa: "URL no dominio oficial citada por agregador (Feeder)."
+    restricoes: "Hipotese; agregador indica feeds do g1 inativos em algumas editorias."
+  - source_id: infomoney
+    url: "https://www.infomoney.com.br/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Termos nao verificados."
+  - source_id: infomoney
+    url: "https://www.infomoney.com.br/mercados/feed/"
+    tipo: rss
+    proveniencia: hipotese_agregador_terceiro_dominio_oficial
+    estado: nao_confirmado
+    justificativa: "Padrao /mercados/feed citado por agregador (Feedspot)."
+    restricoes: "Hipotese."
+
+  # ---------------- Imprensa internacional ----------------
+  - source_id: reuters
+    url: "https://www.reuters.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Apenas pagina inicial e robots.txt; feeds publicos reportados como descontinuados."
+    restricoes: "Alto risco: termos/robots restritivos reportados; nao habilitar sem licenca."
+  - source_id: associated_press
+    url: "https://apnews.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Apenas pagina inicial e robots.txt."
+    restricoes: "Alto risco: termos da AP restringem armazenamento e crawling; nao habilitar sem licenca."
+  - source_id: bloomberg
+    url: "https://www.bloomberg.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Apenas pagina inicial e robots.txt."
+    restricoes: "Paywall provavel; nao habilitar sem licenca."
+  - source_id: financial_times
+    url: "https://www.ft.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Apenas pagina inicial e robots.txt."
+    restricoes: "Paywall provavel; nao habilitar sem licenca."
+  - source_id: wall_street_journal
+    url: "https://www.wsj.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Apenas pagina inicial e robots.txt."
+    restricoes: "Paywall provavel; nao habilitar sem licenca."
+  - source_id: bbc
+    url: "https://www.bbc.com/"
+    tipo: pagina_html
+    proveniencia: cadastro_fontes_yaml
+    estado: nao_confirmado
+    justificativa: "Pagina inicial cadastrada."
+    restricoes: "Termos nao verificados."
+  - source_id: bbc
+    url: "https://feeds.bbci.co.uk/news/business/rss.xml"
+    tipo: rss
+    proveniencia: hipotese_conhecimento_previo
+    estado: nao_confirmado
+    justificativa: "Endereco previamente conhecido; nao confirmado na Fase 1B.1."
+    restricoes: "Hipotese; termos de uso de feeds da BBC nao verificados."
