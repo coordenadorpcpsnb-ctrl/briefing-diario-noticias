@@ -249,16 +249,17 @@ Fase 6, a política deverá evoluir para permitir, de forma controlada, novas
 edições, atualização autorizada do manifesto e do portal e revisões
 históricas aprovadas. Isso ainda não está implementado.
 
-## Diagnóstico de fontes (Fase 1B.1A)
+## Diagnóstico de fontes (Fases 1B.1A e 1B.1A.1)
 
 Ferramenta **temporária e exclusivamente diagnóstica** para verificar, a partir
 do GitHub Actions, se as fontes respondem e em que formato. **Não** coleta
 notícias, **não** gera briefing, **não** publica, **não** habilita fontes e
 **não** altera `config/fontes.yaml`, `temas.yaml` ou `regras.yaml`.
 
-- **Configuração separada:** `config/diagnostico_fontes.yaml`, com a allowlist
-  de hosts, os grupos e os endpoints candidatos. Cada candidato tem
-  proveniência e justificativa e começa como `nao_confirmado`.
+- **Configuração separada:** `config/diagnostico_fontes.yaml` (`versao: 2`),
+  com a allowlist de hosts, os grupos e os endpoints candidatos. Cada candidato
+  tem proveniência, justificativa, **natureza** declarada e começa como
+  `nao_confirmado`.
 - **Grupos (únicos valores aceitos):**
   - `florestal` (padrão): as 5 fontes obrigatórias;
   - `oficial_brasileiro`;
@@ -267,59 +268,218 @@ notícias, **não** gera briefing, **não** publica, **não** habilita fontes e
   - `completo`: as 25 fontes de `fontes.yaml`.
 
   O workflow não aceita URLs nem comandos livres.
-- **Segurança:** só a biblioteca padrão, sem dependência nova.
-  - Somente `https` na porta 443, para hosts da allowlist, sem credenciais na
-    URL e sem IP literal.
-  - DNS resolvido **uma vez** por requisição. **Todos** os IPs precisam ser
-    públicos; são bloqueados loopback, redes privadas, link-local, multicast,
-    reservados, CGNAT, metadados de nuvem e IPv4 mapeado em IPv6.
-  - A conexão TCP é aberta **para o IP já validado**, sem nova resolução (o
-    que neutraliza DNS rebinding), e o IP do par é conferido depois de
-    conectar.
-  - TLS com verificação de certificado e de hostname (SNI = host autorizado),
-    no mínimo TLS 1.2.
-  - Redirecionamentos são **registrados e não seguidos**.
-  - O conteúdo retornado nunca é executado nem usado para montar comandos.
-- **Limites:**
-  - uma requisição por vez, no mínimo 2 s entre requisições ao mesmo host;
-  - conexão em 5 s, leitura em 10 s, 20 s no total por requisição;
-  - até 2 MiB recebidos e 2 MiB descomprimidos (proteção contra bomba de
-    compressão);
-  - até 6 requisições por host por execução, sem retries automáticos;
-  - um HTTP 429 interrompe as consultas àquele host e registra o
-    `Retry-After`;
-  - workflow limitado a 15 min.
+
+### Segurança de rede
+
+Só a biblioteca padrão, sem dependência nova.
+
+- Somente `https` na porta 443, para hosts da allowlist, sem credenciais na URL
+  e sem IP literal; sem proxy.
+- DNS resolvido **uma vez** por requisição. **Todos** os IPs precisam ser
+  públicos; são bloqueados loopback, redes privadas, link-local, multicast,
+  reservados, CGNAT, metadados de nuvem e IPv4 mapeado em IPv6.
+- A conexão TCP é aberta **para o IP já validado**, sem nova resolução (o que
+  neutraliza DNS rebinding), e o IP do par é conferido depois de conectar.
+- TLS com verificação de certificado e de hostname (SNI = host autorizado), no
+  mínimo TLS 1.2.
+- Redirecionamentos são **registrados e não seguidos**; não há retry
+  automático.
+- O conteúdo retornado nunca é executado nem usado para montar comandos.
+
+### Orçamento global (Fase 1B.1A.1)
+
+Relógio **monotônico**, com valores em `limites` no YAML:
+
+| Etapa | Orçamento |
+|---|---|
+| Preparação e instalação do job | o tempo real é medido (marco `DIAG_INICIO_JOB_EPOCH`) |
+| Requisições do diagnóstico | até 10 min (`orcamento_total_s` 660 − `reserva_relatorios_s` 60) |
+| Finalização dos relatórios | reserva de 1 min |
+| Validação, upload e margem | ao menos 2 min (`marco_final_job_s` 780 = 13 min de job; job com 15 min) |
+
+- O primeiro passo do workflow grava o instante de início do job. O script
+  usa `min(660 s, 780 s − tempo já decorrido no job)`, ou seja, não presume
+  que começa no instante inicial do job.
+- Antes de **cada** requisição e de **cada** pausa entre requisições, o script
+  confere se ainda há tempo para a pausa mais `tempo_minimo_requisicao_s`
+  (3 s). Se não houver, a operação não começa.
+- Quando o orçamento acaba, a execução termina como
+  `parcial_orcamento_esgotado`. Os endpoints restantes ficam `nao_consultado`
+  com motivo `orcamento_esgotado`: isso **não** significa que estejam
+  indisponíveis.
+- Esses valores são orçamentos, não garantias de duração.
+
+### Prazo efetivo por requisição
+
+Prazo **absoluto** = `min(20 s, tempo restante do orçamento)`. Ele cobre DNS,
+validação dos IPs, TCP, TLS, envio, cabeçalhos, corpo e descompressão.
+
+- **DNS:** `getaddrinfo` não tem timeout, e uma thread bloqueada não pode ser
+  cancelada. Por isso a resolução roda num **processo auxiliar**
+  (`python -I -c <código fixo> <host>`), sem shell. O host já foi validado por
+  expressão regular e é passado como argumento. No fim do prazo, o processo é
+  encerrado com `kill()` e coletado com `communicate()`/`wait()`: não ficam
+  processos órfãos nem threads. A conexão usa o IP literal retornado, sem
+  segunda resolução, o que preserva a proteção contra DNS rebinding.
+  Funciona em Linux e Windows (o CI roda os testes nos dois).
+- **TCP:** `min(5 s, restante)`.
+- **TLS:** handshake explícito com `min(10 s, restante)`.
+- **Envio, cabeçalhos e corpo:** o socket TLS é envolvido por
+  `_SocketComPrazo`, que **recalcula** o tempo restante antes de cada
+  `send`/`recv` (inclusive os feitos internamente por `http.client`). Um
+  servidor que envia poucos bytes por vez não consegue prolongar a requisição
+  além do prazo. Os testes demonstram isso com `socketpair` local.
+- **Etapa da falha:** a etapa em que a falha ocorreu é registrada em
+  `etapa_falha` (`dns`, `conexao_tls`, `envio`, `cabecalhos`, `corpo` ou
+  `descompressao`).
+
+### Encerramento controlado e persistência incremental
+
+- O relatório é gravado como **checkpoint** antes da primeira requisição e
+  depois de cada endpoint.
+- JSON e Markdown são gravados **atomicamente**: arquivo temporário no mesmo
+  diretório, depois `fsync` e `os.replace`.
+- Se uma gravação falhar, o último checkpoint válido permanece.
+  `--validar-relatorio` usa o JSON como fonte de verdade e **regenera** o
+  Markdown se ele divergir.
+- `SIGTERM`, como no cancelamento do passo, gera um relatório
+  `parcial_interrompido`.
+
+Estados de execução (`execucao.estado`):
+
+| Estado | Significado | Código de saída |
+|---|---|---|
+| `em_andamento` | checkpoint intermediário, presente só se o processo terminou sem gravar o relatório final | — |
+| `completo` | todos os endpoints do grupo foram tratados | 0 |
+| `parcial_orcamento_esgotado` | encerramento controlado por tempo; **não** é falha de segurança | 0 |
+| `parcial_interrompido` | sinal de encerramento recebido | 1 |
+| `parcial_falha_infraestrutura` | erro inesperado; registrado em `erros`, sem mascaramento | 1 |
+| `falha_configuracao` | configuração inválida; nenhuma requisição foi feita | 2 |
+
+Falhas de segurança ou de validação do relatório encerram com código 2, e a
+falha de gravação do relatório com código 1. Nenhum resultado parcial
+significa aprovação operacional.
+
+### Sanitização e proteção contra injeção
+
+- Todo texto externo passa por `sanitizar_texto` **antes** de ser persistido:
+  `Location`, `Retry-After`, `Content-Type`, `rel=alternate`, `canonical`,
+  links de termos, datas e mensagens de exceção.
+  - Remove sequências ANSI, caracteres de controle e de formatação Unicode,
+    inclusive bidirecionais e de largura zero.
+  - Transforma quebras de linha em espaço.
+  - Trunca de forma determinística, com o indicador `truncado`.
+  - Limites por campo: URL 512, campos curtos 128, datas 64 e detalhes 300
+    caracteres.
+  - A quantidade também é limitada: 10 alternates, 5 links de termos,
+    5 datas de JSON-LD por tipo e 5 itens de feed.
+- Valores separados:
+  - **valor bruto**: só em memória, nunca persistido;
+  - **valor interno validado**: URL absoluta completa, usada apenas para
+    decidir `host_autorizado`;
+  - **representação para relatório**: `{"texto", "truncado", "inerte": true}`,
+    redigida (sem credenciais nem parâmetros sensíveis), sanitizada e
+    truncada.
+
+  Uma URL descoberta **nunca** é usada para nova requisição.
+- **Markdown inerte** (`diagnostico_fontes.md` e `GITHUB_STEP_SUMMARY`): toda
+  pontuação relevante é escapada, `& < >` viram entidades, e esquemas e domínios
+  são "desarmados" (`https[:]//exemplo[.]org`). Assim, valores externos não
+  produzem links, imagens, HTML, blocos de código nem colunas extras na tabela.
+- **Logs:** cada linha recebe o prefixo `diagnostico: `, é sanitizada e tem
+  `::` neutralizado, para que nenhum comando do GitHub Actions seja
+  interpretado.
+
+### Classificação multidimensional (schema 2.0)
+
+Cada endpoint recebe `dimensoes` independentes:
+
+- `acessibilidade`: `acessivel`, `bloqueado_robots`, `acesso_restrito`,
+  `autenticacao_requerida`, `captcha_identificado`, `rate_limit`,
+  `servico_indisponivel`, `erro_dns`, `erro_tls`, `timeout`,
+  `erro_conexao`, `redirecionamento`, `endpoint_nao_encontrado`,
+  `erro_servidor`, `bloqueio_seguranca`, `limite_excedido`,
+  `resposta_invalida`, `falha_infraestrutura` ou `nao_consultado`;
+- `validade_estrutural`: `rss|atom|rdf_valido_com_itens`,
+  `rss|atom|rdf_valido_vazio`, `html_valido`, `formato_inesperado`,
+  `xml_invalido`, `xml_recusado_seguranca` ou `nao_inspecionado`;
+- `natureza_cadastrada`: hipótese documental, não confirmada. Valores:
+  `feed_jornalistico`, `pagina_noticias`, `pagina_institucional`,
+  `repositorio_cientifico`, `documentacao_tecnica`, `endpoint_descoberta` ou
+  `natureza_desconhecida`;
+- `utilidade_jornalistica`:
+  - `observada`: feed jornalístico com itens que têm título, link e data;
+  - `provavel`;
+  - `desconhecida`;
+  - `inadequada`: sempre para `repositorio_cientifico` e
+    `documentacao_tecnica`. O feed do Alice (Embrapa) é repositório técnico e
+    nunca é contado como jornalístico;
+- `qualidade_temporal`: contagens com denominador explícito
+  (`itens_avaliados`, `com_data_publicacao`, `com_horario`,
+  `com_fuso_explicito`, `com_data_atualizacao`,
+  `data_publicacao_ausente_ou_invalida`, `temporalmente_interpretaveis`).
+  Sem itens, `adequada = null`, sem percentual. Horário e fuso nunca são
+  inventados;
+- `autorizacao = pendente_avaliacao_humana` e `habilitacao = nao_habilitada`,
+  **sempre** nesta fase. O validador rejeita qualquer outro valor.
+
+**Acessibilidade ≠ autorização ≠ habilitação.**
+
+- Responder HTTP 200 só mostra que o endpoint está acessível.
+- A autorização de uso depende de avaliação humana dos termos.
+- A habilitação depende de alteração aprovada em `fontes.yaml`.
+
+As 15 `contagens` do relatório são separadas por dimensão. Exemplos:
+`feeds_validos_com_itens` e `endpoints_utilidade_jornalistica_observada`.
+`endpoints_autorizacao_confirmada` e `fontes_operacionalmente_habilitadas`
+ficam sempre em zero.
+
+### Compressão, Crawl-delay e Retry-After
+
+- **Compressão:** gzip, inclusive com membros concatenados, e deflate (zlib ou
+  bruto), com limite de saída. Cada erro tem classe própria:
+  - `limite_resposta_excedido`;
+  - `limite_descompressao_excedido` (bomba de compressão);
+  - `conteudo_comprimido_invalido` (corrompido ou truncado);
+  - `codificacao_nao_suportada` (ex.: `br`);
+  - `resposta_truncada` (`IncompleteRead`).
 - **robots.txt:** é consultado antes dos caminhos de conteúdo.
   - Se proibir o caminho, o caminho não é acessado.
-  - Se não puder ser avaliado (403, 5xx, falha de rede), o conteúdo **não** é
-    consultado.
+  - Se não puder ser avaliado (403, 5xx, falha de rede), o comportamento é
+    *fail-closed*: o conteúdo não é consultado.
   - 404 significa ausência de regras.
   - robots.txt **não** é autorização jurídica.
-- **Inspeção:**
-  - feeds (RSS 2.0, RSS 1.0/RDF, Atom) analisados com expat endurecido: DTD e
-    entidades rejeitadas, limites de profundidade e de quantidade de
-    elementos, no máximo 5 itens;
-  - do feed, registra-se apenas a **presença** de campos e o **formato** das
-    datas (RFC 2822, ISO 8601 com ou sem offset, data sem horário, texto
-    localizado), além do valor bruto da data;
-  - do HTML, registram-se `rel=alternate` (como candidatos, **não seguidos**),
-    JSON-LD `datePublished`/`dateModified`, `canonical`, indícios de JavaScript,
-    CAPTCHA e autenticação, e links de termos.
-  - Títulos, descrições, HTML ou XML integrais **nunca** são gravados.
-- **Artefatos:** `diagnostico_fontes.json` (schema versionado, validado antes de
-  gravar) e `diagnostico_fontes.md`. São enviados como artefato com retenção de
-  7 dias. Como o **repositório é público**, logs e artefatos não são
-  armazenamento confidencial.
-- **"Tecnicamente confirmado"** = HTTP 200 no formato esperado (feed com pelo
-  menos 1 item, ou página HTML sem indício de CAPTCHA ou login). Isso **não**
-  significa fonte autorizada nem habilitada: os termos de uso exigem avaliação
-  humana, e a habilitação depende de alteração aprovada em `fontes.yaml`.
+- **Crawl-delay:** o intervalo usado é `max(2 s, Crawl-delay)`. Se o delay for
+  maior que o orçamento restante, o host é interrompido
+  (`crawl_delay_excede_orcamento`) e não se espera. Um valor inválido é
+  ignorado e registrado (`declaracao_invalida_ignorada`).
+- **HTTP 429 e HTTP 503 com `Retry-After`:** o host é bloqueado no restante da
+  execução, sem retry. O `Retry-After` é registrado como `segundos`,
+  `data_http`, `invalido` ou `ausente`. Um 503 **sem** `Retry-After` é
+  `erro_servidor` e não bloqueia o host.
+
+### Workflow (`diagnostico_fontes.yml`)
+
+- Somente `workflow_dispatch`, `contents: read`, sem secrets, checkout sem
+  credenciais, Actions fixadas por SHA, `ubuntu-24.04`, instalação pelos locks.
+- Passos e limites:
+  - job: 15 min;
+  - passo do diagnóstico: `timeout-minutes: 12`;
+  - **validação** dos relatórios: `if: always()`, `timeout-minutes: 1`. O
+    resumo do job recebe o Markdown só depois que ele foi validado;
+  - **upload**: `if: always() && steps.validar.outcome == 'success'`,
+    `timeout-minutes: 2`, retenção de 7 dias. Só sobe o que passou na
+    validação.
+- `always()` **não** garante execução depois de um timeout global ou do
+  cancelamento do job. A proteção principal é o encerramento controlado do
+  próprio script antes do limite.
+- Não há `continue-on-error`.
+- Como o repositório é **público**, logs e artefatos não são armazenamento
+  confidencial.
 
 **Interpretação das falhas:** `erro_dns`, `timeout`, `erro_tls` e
 `erro_conexao` são problemas de acesso, **não** inexistência da fonte. `403` é
-`bloqueio_acesso`, **não** necessariamente paywall. Uma falha de configuração,
-de segurança ou de geração do relatório encerra o script com código 2, e o
-workflow falha. Um host inacessível não derruba o workflow.
+`bloqueio_acesso`, **não** necessariamente paywall.
 
 Execução local, somente validação, sem rede:
 
@@ -327,13 +487,46 @@ Execução local, somente validação, sem rede:
 .venv/bin/python scripts/diagnosticar_fontes.py --validar-config
 ```
 
-Os testes (`tests/test_diagnostico_fontes.py`) rodam offline, com DNS,
-conexões e relógio simulados. Execução manual futura: Actions → "Diagnóstico de
-fontes (manual)" → Run workflow → escolher o grupo. Pela documentação do
-GitHub, `workflow_dispatch` **só fica disponível depois que o workflow está na
-branch padrão** (`main`). O cliente conecta diretamente, sem proxy. Por isso
-ele não funciona em ambientes que exigem proxy de saída, como o ambiente de
-desenvolvimento usado na Fase 1B.1.
+```bash
+.venv/bin/python scripts/diagnosticar_fontes.py --validar-relatorio DIR
+```
+
+Os testes (`tests/test_diagnostico_fontes.py`, 271 testes nos grupos A–O)
+rodam offline, com DNS, conexões e relógio simulados.
+
+- O grupo H usa apenas `socketpair` local e processos auxiliares locais que
+  não resolvem nomes.
+- Controles negativos da Fase 1B.1A.1: 12 mutações (10 obrigatórias e
+  2 extras) tentadas e aplicadas, 12 detectadas, 0 sobreviventes, 0 inválidas
+  e 0 reaplicadas, com restauração conferida por SHA-256.
+- Números corrigidos da Fase 1B.1A:
+  - testes: 135, sendo A25, B49, C21, D27, E5 e F8;
+  - mutações: 9 tentativas, 8 aplicadas, 7 detectadas, 1 sobrevivente (DTD
+    sem entidades, agora coberta pelo grupo O) e 1 inválida, reaplicada.
+
+Execução manual futura: Actions → "Diagnóstico de fontes (manual)" → Run
+workflow → escolher o grupo. Pela documentação do GitHub, `workflow_dispatch`
+**só fica disponível depois que o workflow está na branch padrão** (`main`).
+O cliente conecta diretamente, sem proxy. Por isso ele não funciona em
+ambientes que exigem proxy de saída, como o ambiente de desenvolvimento usado
+na Fase 1B.1.
+
+### Componentes para reaproveitamento na Fase 1B.2
+
+A Fase 1B.2 avaliará extrair estes componentes de `scripts/` para
+`src/briefing/rede/` ou estrutura equivalente:
+
+- `validar_url_destino` e `ip_e_publico`: política de destinos;
+- `resolver_com_prazo`: DNS com prazo, em processo auxiliar;
+- `_ConexaoFixada` e `_SocketComPrazo`: IP fixado, TLS e prazo absoluto;
+- `ler_limitado` e `descomprimir`;
+- `Orcamento`;
+- `sanitizar_texto`, `campo_externo`, `url_externa`, `md_texto` e `linha_log`;
+- `inspecionar_feed`: expat endurecido;
+- `gravar_atomico`.
+
+A unificação definitiva da redação de URLs (`redigir_url`) fica para essa
+fase.
 
 ## Regras temporais aprovadas
 
@@ -518,8 +711,13 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
   documentado.
 - O CI não tem proteção de branch associada (configuração administrativa fora
   do escopo): um check com falha não bloqueia o merge automaticamente.
-- Proteção contra SSRF não existe porque ainda não há requisições HTTP; é
-  **requisito obrigatório da Fase 1B**.
+- O pacote `briefing` ainda não faz requisições HTTP. A proteção contra SSRF
+  existe só no script de diagnóstico (`scripts/diagnosticar_fontes.py`). A
+  extração dela é **requisito obrigatório da Fase 1B.2**, antes de qualquer
+  coletor.
+- O diagnóstico ainda **não foi executado** contra fontes reais; o prazo
+  efetivo e o orçamento foram demonstrados apenas com testes offline
+  (relógio simulado, `socketpair` e processos locais).
 
 ## Roadmap
 
@@ -530,7 +728,9 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
 | 1A.1 | Correções de contratos, portabilidade e configuração | integrada à main (PR #1) |
 | 1A.2 | CI e reprodutibilidade | integrada à main (PR #1) |
 | 1B.1 | Investigação documental das fontes | concluída com ressalvas (acesso bloqueado no ambiente de desenvolvimento) |
-| 1B.1A | Diagnóstico operacional via GitHub Actions | **etapa atual** (implementado localmente; não executado) |
+| 1B.1A | Diagnóstico operacional via GitHub Actions | em revisão na PR #2 (não executado contra fontes reais) |
+| 1B.1A.1 | Segurança e robustez operacional do diagnóstico | **etapa atual** (PR #2; não executado contra fontes reais) |
+| 1B.2 | Extração do núcleo de rede para `src/briefing/` | não iniciada |
 | 1B | Coletores RSS e fontes diretas (com proteção SSRF) | não iniciada |
 | 1C | Workflow experimental de coleta | não iniciada |
 | 1D | Avaliação e integração de API de pesquisa | não iniciada |

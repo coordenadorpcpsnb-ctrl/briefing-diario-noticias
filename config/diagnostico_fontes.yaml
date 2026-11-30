@@ -1,4 +1,4 @@
-# Configuracao EXCLUSIVA do diagnostico de fontes (Fase 1B.1A).
+# Configuracao EXCLUSIVA do diagnostico de fontes (Fase 1B.1A; schema 2 desde a Fase 1B.1A.1).
 #
 # - Separada da configuracao operacional (fontes.yaml, temas.yaml, regras.yaml),
 #   que NAO e alterada nem lida para habilitar nada.
@@ -13,7 +13,11 @@
 #     hipotese_padrao_url                         padrao comum (ex.: WordPress /feed/); NAO prova existencia
 #     hipotese_dominio_alternativo_busca          dominio alternativo observado em resultados de busca
 #     hipotese_conhecimento_previo                endereco conhecido previamente, nao verificado
-versao: 1
+# - natureza (declarada, NAO verificada): feed_jornalistico, pagina_noticias,
+#   pagina_institucional, repositorio_cientifico, documentacao_tecnica,
+#   endpoint_descoberta, natureza_desconhecida. repositorio_cientifico e
+#   documentacao_tecnica sao sempre "utilidade inadequada" para o briefing.
+versao: 2
 
 # Identificacao do cliente (sem dados pessoais do responsavel).
 user_agent: "briefing-diagnostico-fontes/0.1 (diagnostico tecnico de feeds; baixa frequencia)"
@@ -29,6 +33,13 @@ limites:
   max_itens_inspecionados: 5
   max_profundidade_xml: 64
   max_elementos_xml: 200000
+  # Orcamento global (Fase 1B.1A.1): requisicoes ate orcamento_total_s menos
+  # reserva_relatorios_s, contados do inicio do job; marco_final_job_s limita
+  # o processo inteiro (job de 15 min - 2 min para upload e margem).
+  orcamento_total_s: 660
+  reserva_relatorios_s: 60
+  marco_final_job_s: 780
+  tempo_minimo_requisicao_s: 3.0
 
 grupo_padrao: florestal
 
@@ -75,6 +86,7 @@ endpoints:
   - source_id: mais_floresta
     url: "https://maisfloresta.com.br/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial fornecida pelo responsavel; procurar link rel=alternate e JSON-LD."
@@ -82,6 +94,7 @@ endpoints:
   - source_id: mais_floresta
     url: "https://maisfloresta.com.br/feed/"
     tipo: rss
+    natureza: feed_jornalistico
     proveniencia: hipotese_padrao_url
     estado: nao_confirmado
     justificativa: "Padrao WordPress; so valido se a resposta for feed com itens."
@@ -89,6 +102,7 @@ endpoints:
   - source_id: malinovski
     url: "https://malinovski.com.br/noticias/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Listagem de noticias fornecida pelo responsavel."
@@ -96,6 +110,7 @@ endpoints:
   - source_id: malinovski
     url: "https://malinovski.com.br/feed/"
     tipo: rss
+    natureza: feed_jornalistico
     proveniencia: hipotese_padrao_url
     estado: nao_confirmado
     justificativa: "Padrao WordPress; so valido se a resposta for feed com itens."
@@ -103,6 +118,7 @@ endpoints:
   - source_id: imaflora
     url: "https://imaflora.org/noticias"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Listagem fornecida pelo responsavel; Fase 0 indicou possivel dependencia de JavaScript."
@@ -110,6 +126,7 @@ endpoints:
   - source_id: embrapa_florestas
     url: "https://www.embrapa.br/web/florestas/noticias"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "URL cadastrada; verificar redirecionamento para embrapa.gov.br."
@@ -117,6 +134,7 @@ endpoints:
   - source_id: embrapa_florestas
     url: "https://www.embrapa.gov.br/web/portal/busca-de-noticias"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: hipotese_dominio_alternativo_busca
     estado: nao_confirmado
     justificativa: "Dominio embrapa.gov.br observado em resultados de busca da Fase 1B.1."
@@ -124,6 +142,7 @@ endpoints:
   - source_id: embrapa_florestas
     url: "https://www.alice.cnptia.embrapa.br/alice/feed/rss_2.0/item/14"
     tipo: rss
+    natureza: repositorio_cientifico
     proveniencia: documentacao_oficial_via_busca
     estado: nao_confirmado
     justificativa: "Feed do repositorio Alice (comunidade Embrapa Florestas) localizado na busca."
@@ -131,6 +150,7 @@ endpoints:
   - source_id: forests_news
     url: "https://www.forestsnews.org/pt-br"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "URL cadastrada; verificar redirecionamento para forestsnews.cifor.org."
@@ -138,6 +158,7 @@ endpoints:
   - source_id: forests_news
     url: "https://forestsnews.cifor.org/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: hipotese_dominio_alternativo_busca
     estado: nao_confirmado
     justificativa: "Dominio observado em resultados de busca da Fase 1B.1."
@@ -147,6 +168,7 @@ endpoints:
   - source_id: agencia_brasil
     url: "https://agenciabrasil.ebc.com.br/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial; procurar link rel=alternate oficial."
@@ -154,6 +176,7 @@ endpoints:
   - source_id: agencia_brasil
     url: "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml"
     tipo: rss
+    natureza: feed_jornalistico
     proveniencia: hipotese_agregador_terceiro_dominio_oficial
     estado: nao_confirmado
     justificativa: "URL no dominio oficial citada por agregador (Feeder)."
@@ -161,6 +184,7 @@ endpoints:
   - source_id: banco_central
     url: "https://www.bcb.gov.br/"
     tipo: pagina_html
+    natureza: pagina_institucional
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial; site possivelmente dependente de JavaScript."
@@ -168,6 +192,7 @@ endpoints:
   - source_id: banco_central
     url: "https://www.bcb.gov.br/api/feed/sitebcb/sitefeeds/notasImprensa?ano=2026"
     tipo: feed_desconhecido
+    natureza: natureza_desconhecida
     proveniencia: hipotese_agregador_terceiro_dominio_oficial
     estado: nao_confirmado
     justificativa: "Endpoint citado por agregador (Feeder); parametro de ano sugere URL anual."
@@ -175,6 +200,7 @@ endpoints:
   - source_id: ibge
     url: "https://agenciadenoticias.ibge.gov.br/agencia-noticias.html"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: documentacao_oficial_via_busca
     estado: nao_confirmado
     justificativa: "Pagina da Agencia IBGE Noticias com link RSS mencionado na busca."
@@ -182,6 +208,7 @@ endpoints:
   - source_id: ibge
     url: "https://www.ibge.gov.br/"
     tipo: pagina_html
+    natureza: pagina_institucional
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -189,6 +216,7 @@ endpoints:
   - source_id: ministerio_fazenda
     url: "https://www.gov.br/pt-br/rss/o-que-e"
     tipo: pagina_html
+    natureza: endpoint_descoberta
     proveniencia: documentacao_oficial_via_busca
     estado: nao_confirmado
     justificativa: "Pagina oficial gov.br sobre RSS (comum aos ministerios); procurar lista de feeds."
@@ -196,6 +224,7 @@ endpoints:
   - source_id: ministerio_fazenda
     url: "https://www.gov.br/fazenda/pt-br/assuntos/noticias"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: hipotese_padrao_url
     estado: nao_confirmado
     justificativa: "Padrao gov.br/<orgao>/pt-br/assuntos/noticias observado em links das edicoes historicas."
@@ -203,6 +232,7 @@ endpoints:
   - source_id: ministerio_mdic
     url: "https://www.gov.br/mdic/pt-br/assuntos/noticias"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: hipotese_padrao_url
     estado: nao_confirmado
     justificativa: "Padrao gov.br observado em links das edicoes historicas."
@@ -210,6 +240,7 @@ endpoints:
   - source_id: ministerio_mma
     url: "https://www.gov.br/mma/pt-br/assuntos/noticias"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: hipotese_padrao_url
     estado: nao_confirmado
     justificativa: "Padrao gov.br observado em links das edicoes historicas."
@@ -217,6 +248,7 @@ endpoints:
   - source_id: instituto_aco_brasil
     url: "https://www.acobrasil.org.br/"
     tipo: pagina_html
+    natureza: pagina_institucional
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -224,6 +256,7 @@ endpoints:
   - source_id: instituto_aco_brasil
     url: "https://www.acobrasil.org.br/site/feed/"
     tipo: rss
+    natureza: natureza_desconhecida
     proveniencia: hipotese_padrao_url
     estado: nao_confirmado
     justificativa: "Caminho /site/wp-content observado nos PDFs sugere WordPress; feed e hipotese."
@@ -231,6 +264,7 @@ endpoints:
   - source_id: iba
     url: "https://iba.org/"
     tipo: pagina_html
+    natureza: pagina_institucional
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -238,6 +272,7 @@ endpoints:
   - source_id: iba
     url: "https://iba.org/eng/releases"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: documentacao_oficial_via_busca
     estado: nao_confirmado
     justificativa: "Pagina de releases localizada na busca (itens antigos observados)."
@@ -247,6 +282,7 @@ endpoints:
   - source_id: valor_economico
     url: "https://valor.globo.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -254,6 +290,7 @@ endpoints:
   - source_id: folha_de_s_paulo
     url: "https://www1.folha.uol.com.br/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -261,6 +298,7 @@ endpoints:
   - source_id: folha_de_s_paulo
     url: "https://feeds.folha.uol.com.br/emcimadahora/rss091.xml"
     tipo: rss
+    natureza: feed_jornalistico
     proveniencia: hipotese_conhecimento_previo
     estado: nao_confirmado
     justificativa: "Endereco previamente conhecido; nao confirmado na busca da Fase 1B.1."
@@ -268,6 +306,7 @@ endpoints:
   - source_id: estadao
     url: "https://www.estadao.com.br/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -275,6 +314,7 @@ endpoints:
   - source_id: o_globo
     url: "https://oglobo.globo.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -282,6 +322,7 @@ endpoints:
   - source_id: g1
     url: "https://g1.globo.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -289,6 +330,7 @@ endpoints:
   - source_id: g1
     url: "https://g1.globo.com/rss/g1/economia/"
     tipo: rss
+    natureza: feed_jornalistico
     proveniencia: hipotese_agregador_terceiro_dominio_oficial
     estado: nao_confirmado
     justificativa: "URL no dominio oficial citada por agregador (Feeder)."
@@ -296,6 +338,7 @@ endpoints:
   - source_id: infomoney
     url: "https://www.infomoney.com.br/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -303,6 +346,7 @@ endpoints:
   - source_id: infomoney
     url: "https://www.infomoney.com.br/mercados/feed/"
     tipo: rss
+    natureza: feed_jornalistico
     proveniencia: hipotese_agregador_terceiro_dominio_oficial
     estado: nao_confirmado
     justificativa: "Padrao /mercados/feed citado por agregador (Feedspot)."
@@ -312,6 +356,7 @@ endpoints:
   - source_id: reuters
     url: "https://www.reuters.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Apenas pagina inicial e robots.txt; feeds publicos reportados como descontinuados."
@@ -319,6 +364,7 @@ endpoints:
   - source_id: associated_press
     url: "https://apnews.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Apenas pagina inicial e robots.txt."
@@ -326,6 +372,7 @@ endpoints:
   - source_id: bloomberg
     url: "https://www.bloomberg.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Apenas pagina inicial e robots.txt."
@@ -333,6 +380,7 @@ endpoints:
   - source_id: financial_times
     url: "https://www.ft.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Apenas pagina inicial e robots.txt."
@@ -340,6 +388,7 @@ endpoints:
   - source_id: wall_street_journal
     url: "https://www.wsj.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Apenas pagina inicial e robots.txt."
@@ -347,6 +396,7 @@ endpoints:
   - source_id: bbc
     url: "https://www.bbc.com/"
     tipo: pagina_html
+    natureza: pagina_noticias
     proveniencia: cadastro_fontes_yaml
     estado: nao_confirmado
     justificativa: "Pagina inicial cadastrada."
@@ -354,6 +404,7 @@ endpoints:
   - source_id: bbc
     url: "https://feeds.bbci.co.uk/news/business/rss.xml"
     tipo: rss
+    natureza: feed_jornalistico
     proveniencia: hipotese_conhecimento_previo
     estado: nao_confirmado
     justificativa: "Endereco previamente conhecido; nao confirmado na Fase 1B.1."

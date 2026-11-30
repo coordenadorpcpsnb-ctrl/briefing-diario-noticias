@@ -1,4 +1,4 @@
-# Diagnostico de fontes -- EXCLUSIVAMENTE MANUAL (Fase 1B.1A)
+# Diagnostico de fontes -- EXCLUSIVAMENTE MANUAL (Fases 1B.1A e 1B.1A.1)
 #
 # - Apenas workflow_dispatch: sem schedule, push, pull_request ou
 #   pull_request_target. Pela documentacao do GitHub, workflow_dispatch so
@@ -8,6 +8,13 @@
 #   livres. O script revalida o grupo e a allowlist de hosts.
 # - Actions fixadas por SHA completo verificado no repositorio oficial em
 #   30/11/2026.
+# - Orcamento temporal (Fase 1B.1A.1): job <= 15 min; passo do diagnostico
+#   <= 12 min; o script limita as requisicoes a 10 min (reserva de 1 min para
+#   relatorios) contados do marco "DIAG_INICIO_JOB_EPOCH" e nunca ultrapassa
+#   13 min de job, deixando 2 min para validacao, upload e margem.
+# - Relatorios gravados por checkpoints atomicos; a validacao e o upload rodam
+#   mesmo apos falha/timeout do diagnostico (always), mas o upload so ocorre se
+#   a validacao aprovar os arquivos.
 name: Diagnóstico de fontes (manual)
 
 on:
@@ -46,6 +53,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - name: Marcar início do job (orçamento temporal)
+        run: echo "DIAG_INICIO_JOB_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout (sem persistir credenciais)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,13 +77,22 @@ jobs:
         run: .venv-diag/bin/python scripts/diagnosticar_fontes.py --validar-config
 
       - name: Executar diagnóstico do grupo selecionado
+        timeout-minutes: 12
         env:
           GRUPO: ${{ inputs.grupo }}
+        run: .venv-diag/bin/python scripts/diagnosticar_fontes.py --grupo "$GRUPO" --saida "$RUNNER_TEMP/diagnostico"
+
+      - name: Validar relatórios gravados (sem rede)
+        id: validar
+        if: always()
+        timeout-minutes: 1
         run: |
-          .venv-diag/bin/python scripts/diagnosticar_fontes.py --grupo "$GRUPO" --saida "$RUNNER_TEMP/diagnostico"
+          .venv-diag/bin/python scripts/diagnosticar_fontes.py --validar-relatorio "$RUNNER_TEMP/diagnostico"
           cat "$RUNNER_TEMP/diagnostico/diagnostico_fontes.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Enviar relatórios como artefato (retenção de 7 dias)
+      - name: Enviar relatórios validados como artefato (retenção de 7 dias)
+        if: always() && steps.validar.outcome == 'success'
+        timeout-minutes: 2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagnostico-fontes
