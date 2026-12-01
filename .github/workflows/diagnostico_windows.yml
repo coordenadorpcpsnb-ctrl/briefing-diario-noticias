@@ -1,10 +1,19 @@
-# Diagnostico TEMPORARIO e ISOLADO do travamento do job B Windows (Fase 1B.1A.3)
+# Diagnostico TEMPORARIO e ISOLADO do travamento do job B Windows (Fases 1B.1A.3 e 1B.1A.4)
 #
-# - Reproduz, em etapas separadas, o passo 10 do ci.yml ("Suite completa nesta
-#   plataforma"), que excede o timeout do job e nao tem log publicado.
-# - Cada etapa tem timeout-minutes PROPRIO, menor que o do job: se travar, a
-#   etapa e cancelada, a coleta final de processos ainda roda e o job termina,
-#   permitindo a publicacao do log.
+# - Fase 1B.1A.3: a instalacao, os testes de instrumentacao e o grupo H isolado
+#   terminaram; tests/test_diagnostico_fontes.py completo travou e nem o
+#   timeout da etapa encerrou o processo (log nao publicado).
+# - Fase 1B.1A.4: ambiente preparado UMA vez; depois, uma etapa por CLASSE de
+#   tests/test_diagnostico_fontes.py (ordem do arquivo) e, por fim, o arquivo
+#   completo na ordem original (interacoes). Cada comando roda sob
+#   ferramentas/diagnostico_windows_supervisor.py: PID obtido do proprio
+#   Popen, prazo total, encerramento SOMENTE da arvore da etapa
+#   (taskkill /PID <pid> /T /F), monitor com prazo e saida repassada por pipe
+#   do supervisor, para que a etapa sempre termine e o log seja publicado.
+#   O inicio/fim de cada etapa aparece nos metadados mesmo sem log.
+# - BRIEFING_DIAG_TIMEOUT_S reduz o temporizador do faulthandler (instrumentacao
+#   de tests/diagnostico_travamento.py) para que o traceback saia antes do prazo
+#   do supervisor.
 # - Somente pull_request para main, executado apenas para a PR #2 (validado no
 #   job). Sem schedule, sem workflow_dispatch, sem pull_request_target, sem
 #   push. contents: read, sem secrets, sem publicacao, sem escrita.
@@ -32,14 +41,14 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
-  ETAPA: ferramentas/diagnostico_windows_etapa.sh
+  SUP: ferramentas/diagnostico_windows_supervisor.py
 
 jobs:
   windows:
-    name: Diagnóstico isolado (windows-2025, Python 3.12)
+    name: Diagnóstico por classes (windows-2025, Python 3.12)
     if: github.event.pull_request.number == 2
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout (sem persistir credenciais)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,60 +62,154 @@ jobs:
           cache: pip
           cache-dependency-path: requirements/*.lock
 
-      - name: A — Identificação do runner e do Python
-        timeout-minutes: 2
+      - name: P — Preparação única do venv de desenvolvimento
+        id: preparo
+        timeout-minutes: 6
         run: |
-          bash "$ETAPA" A_identificacao 60 python -c "import platform, sys; print('python', sys.version.split()[0]); print('plataforma', platform.platform()); print('executavel_base_difere', sys.executable != getattr(sys, '_base_executable', sys.executable))"
-          bash "$ETAPA" A_pip 60 python -m pip --version
+          python "$SUP" --rotulo P1_venv --prazo 120 --amostra 90 -- python -m venv "$RUNNER_TEMP/dev"
+          python "$SUP" --rotulo P2_locks --prazo 200 --amostra 150 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip install --require-hashes --no-deps -r requirements/dev.lock -r requirements/build.lock
+          python "$SUP" --rotulo P3_editavel --prazo 120 --amostra 90 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip install --no-deps --no-build-isolation -e .
+          python "$SUP" --rotulo P4_pip_check --prazo 60 --amostra 45 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip check
 
-      - name: B — Build do wheel e instalação convencional
-        timeout-minutes: 5
-        run: |
-          bash "$ETAPA" B_venv_build 100 python -m venv "$RUNNER_TEMP/build"
-          bash "$ETAPA" B_build_deps 200 "$RUNNER_TEMP/build/Scripts/python.exe" -m pip install --require-hashes --no-deps -r requirements/build.lock
-          bash "$ETAPA" B_wheel 200 "$RUNNER_TEMP/build/Scripts/python.exe" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/dist" .
-          bash "$ETAPA" B_venv_inst 100 python -m venv "$RUNNER_TEMP/inst"
-          bash "$ETAPA" B_inst_deps 200 "$RUNNER_TEMP/inst/Scripts/python.exe" -m pip install --require-hashes --no-deps -r requirements/dev.lock
-          bash "$ETAPA" B_inst_wheel 100 "$RUNNER_TEMP/inst/Scripts/python.exe" -m pip install --no-deps --no-index "$RUNNER_TEMP"/dist/*.whl
-
-      - name: C — Testes de portabilidade (pacote instalado, fora do checkout)
-        timeout-minutes: 3
-        run: |
-          python -c "import os, shutil; t = os.environ['RUNNER_TEMP']; shutil.copytree('config', os.path.join(t, 'config-externa')); os.makedirs(os.path.join(t, 'trabalho'))"
-          cd "$RUNNER_TEMP/trabalho"
-          bash "$GITHUB_WORKSPACE/$ETAPA" C_portabilidade 150 "$RUNNER_TEMP/inst/Scripts/python.exe" -m pytest -p no:cacheprovider -ra -v "$GITHUB_WORKSPACE/tests/test_portabilidade.py"
-
-      - name: D — Criação do venv de desenvolvimento
-        timeout-minutes: 2
-        run: bash "$ETAPA" D_venv_dev 100 python -m venv "$RUNNER_TEMP/dev"
-
-      - name: E — Dependências pelos locks (hashes)
+      - name: K01 — TestGrupoAConfiguracao
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
         timeout-minutes: 4
-        run: bash "$ETAPA" E_locks 200 "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip install --require-hashes --no-deps -r requirements/dev.lock -r requirements/build.lock
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K01_TestGrupoAConfiguracao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoAConfiguracao"
 
-      - name: F — Instalação editável do projeto
-        timeout-minutes: 3
-        run: bash "$ETAPA" F_editavel 150 "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip install --no-deps --no-build-isolation -e .
-
-      - name: G — pip check
-        timeout-minutes: 1
-        run: bash "$ETAPA" G_pip_check 45 "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip check
-
-      - name: H — Testes da instrumentação de travamentos
+      - name: K02 — TestGrupoBSeguranca
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
         timeout-minutes: 4
-        run: bash "$ETAPA" H_instrumentacao 180 "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v tests/test_instrumentacao_travamento.py
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K02_TestGrupoBSeguranca --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoBSeguranca"
 
-      - name: I1 — Diagnóstico das fontes, grupo H (DNS, subprocessos, sinais)
-        timeout-minutes: 3
-        run: bash "$ETAPA" I1_grupo_h 150 "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v -k GrupoH tests/test_diagnostico_fontes.py
-
-      - name: I2 — Diagnóstico das fontes, arquivo completo
-        timeout-minutes: 3
-        run: bash "$ETAPA" I2_diagnostico 150 "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v tests/test_diagnostico_fontes.py
-
-      - name: J — Suíte completa (igual ao passo 10 do ci.yml, com -v)
+      - name: K03 — TestGrupoCClassificacao
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
         timeout-minutes: 4
-        run: bash "$ETAPA" J_suite 200 "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K03_TestGrupoCClassificacao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoCClassificacao"
+
+      - name: K04 — TestGrupoDFormatos
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K04_TestGrupoDFormatos --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoDFormatos"
+
+      - name: K05 — TestGrupoERelatorios
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K05_TestGrupoERelatorios --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoERelatorios"
+
+      - name: K06 — TestGrupoFWorkflow
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K06_TestGrupoFWorkflow --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoFWorkflow"
+
+      - name: K07 — TestGrupoGOrcamento
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K07_TestGrupoGOrcamento --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoGOrcamento"
+
+      - name: K08 — TestGrupoHPrazoEfetivo
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K08_TestGrupoHPrazoEfetivo --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoHPrazoEfetivo"
+
+      - name: K09 — TestGrupoIPersistencia
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K09_TestGrupoIPersistencia --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoIPersistencia"
+
+      - name: K10 — TestGrupoJSanitizacao
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K10_TestGrupoJSanitizacao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoJSanitizacao"
+
+      - name: K11 — TestGrupoKInjecao
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K11_TestGrupoKInjecao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoKInjecao"
+
+      - name: K12 — TestGrupoLClassificacao
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K12_TestGrupoLClassificacao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoLClassificacao"
+
+      - name: K13 — TestGrupoMCompressaoCrawlRetry
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K13_TestGrupoMCompressaoCrawlRetry --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoMCompressaoCrawlRetry"
+
+      - name: K14 — TestGrupoNWorkflowRobustez
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K14_TestGrupoNWorkflowRobustez --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoNWorkflowRobustez"
+
+      - name: K15 — TestGrupoODTD
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K15_TestGrupoODTD --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoODTD"
+
+      - name: K16 — TestGrupoGOrcamentoCenarios
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K16_TestGrupoGOrcamentoCenarios --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoGOrcamentoCenarios"
+
+      - name: K17 — TestGrupoHEncerramento
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K17_TestGrupoHEncerramento --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoHEncerramento"
+
+      - name: K18 — TestGrupoLComplementos
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K18_TestGrupoLComplementos --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoLComplementos"
+
+      - name: K19 — TestGrupoNFalhasNaoMascaradas
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 4
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "40"
+        run: python "$SUP" --rotulo K19_TestGrupoNFalhasNaoMascaradas --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoNFalhasNaoMascaradas"
+
+      - name: Z — Arquivo completo na ordem original (interações)
+        if: "!cancelled() && steps.preparo.outcome == 'success'"
+        timeout-minutes: 6
+        env:
+          BRIEFING_DIAG_TIMEOUT_S: "60"
+        run: python "$SUP" --rotulo Z_arquivo_completo --prazo 170 --amostra 120 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v tests/test_diagnostico_fontes.py
 
       - name: Coleta final de processos Python (sempre)
         if: always()
