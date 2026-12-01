@@ -13,6 +13,11 @@ from briefing.janela import RegrasJanela, calcular_janela
 RAIZ = Path(__file__).resolve().parents[1]
 CONFIG = RAIZ / "config"
 
+# Instrumentacao DIAGNOSTICA de travamentos (Fase 1B.1A.2): temporizador do
+# faulthandler por fase de teste e registro do teste em execucao (ver
+# tests/diagnostico_travamento.py). Nao altera o comportamento dos testes.
+pytest_plugins = ["diagnostico_travamento"]
+
 
 @pytest.fixture(scope="session")
 def configuracao():
