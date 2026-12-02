@@ -661,7 +661,7 @@ class TestGrupoDFormatos:
         (b"<!DOCTYPE html><html></html>", "text/html", "html"),
         (b'{"a":1}', "application/json", "json"),
         (b"User-agent: *", "text/plain", "texto"),
-    ])
+    ], ids=["rss_xml", "html", "json", "texto_plano"])
     def test_detectar_formato(self, corpo, ct, esperado):
         assert D.detectar_formato(corpo, ct) == esperado
 
@@ -1478,7 +1478,8 @@ class TestGrupoMCompressaoCrawlRetry:
         (gzip.compress(b"\0" * (3 * 1024 * 1024)), "gzip", "LimiteExcedido", "excede"),
         (zlib.compress(b"\0" * (3 * 1024 * 1024)), "deflate", "LimiteExcedido", "excede"),
         (gzip.compress(b"a" * 100) + gzip.compress(b"\0" * (3 * 1024 * 1024)), "gzip", "LimiteExcedido", "excede"),
-    ])
+    ], ids=["gzip_corrompido", "gzip_truncado", "deflate_invalido", "codificacao_br", "codificacao_desconhecida",
+            "bomba_gzip_3mib", "bomba_deflate_3mib", "gzip_multimembro_com_bomba"])
     def test_descomprimir_erros_distintos(self, corpo, cod, erro, trecho):
         with pytest.raises(getattr(D, erro), match=trecho):
             D.descomprimir(corpo, cod, 2 * 1024 * 1024)
@@ -1489,7 +1490,7 @@ class TestGrupoMCompressaoCrawlRetry:
         ({"content-encoding": "gzip"}, b"\x1f\x8bnao gzip", "conteudo_comprimido_invalido"),
         ({"content-encoding": "br"}, b"abc", "codificacao_nao_suportada"),
         ({}, http.client.IncompleteRead(b"parc", 100), "resposta_truncada"),
-    ])
+    ], ids=["bomba_gzip_20mib", "corpo_acima_do_limite_2mib", "gzip_invalido", "codificacao_br", "resposta_truncada"])
     def test_classes_de_compressao_no_relatorio(self, cab, corpo, classe):
         ep, _, _ = ep_unico(corpo, "text/html", tipo="pagina_html", extra_cab=cab)
         assert ep["classe"] == classe

@@ -11,6 +11,12 @@
 #   (taskkill /PID <pid> /T /F), monitor com prazo e saida repassada por pipe
 #   do supervisor, para que a etapa sempre termine e o log seja publicado.
 #   O inicio/fim de cada etapa aparece nos metadados mesmo sem log.
+# - Fase 1B.1A.4: K01-K12 aprovadas; K13 (TestGrupoMCompressaoCrawlRetry)
+#   travou o runner: Node IDs de ate 2.097.290 caracteres (PYTEST_CURRENT_TEST
+#   acima do limite de 32.767 do Windows; saida de varios MB).
+# - Fase 1B.1A.5: ids= curtos corrigidos; este workflow executa somente as
+#   etapas ainda nao validadas (K13-K19) e o arquivo completo (Z). K01-K12
+#   continuam cobertas pela suite completa do ci.yml.
 # - BRIEFING_DIAG_TIMEOUT_S reduz o temporizador do faulthandler (instrumentacao
 #   de tests/diagnostico_travamento.py) para que o traceback saia antes do prazo
 #   do supervisor.
@@ -70,90 +76,6 @@ jobs:
           python "$SUP" --rotulo P2_locks --prazo 200 --amostra 150 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip install --require-hashes --no-deps -r requirements/dev.lock -r requirements/build.lock
           python "$SUP" --rotulo P3_editavel --prazo 120 --amostra 90 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip install --no-deps --no-build-isolation -e .
           python "$SUP" --rotulo P4_pip_check --prazo 60 --amostra 45 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -m pip check
-
-      - name: K01 — TestGrupoAConfiguracao
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K01_TestGrupoAConfiguracao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoAConfiguracao"
-
-      - name: K02 — TestGrupoBSeguranca
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K02_TestGrupoBSeguranca --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoBSeguranca"
-
-      - name: K03 — TestGrupoCClassificacao
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K03_TestGrupoCClassificacao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoCClassificacao"
-
-      - name: K04 — TestGrupoDFormatos
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K04_TestGrupoDFormatos --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoDFormatos"
-
-      - name: K05 — TestGrupoERelatorios
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K05_TestGrupoERelatorios --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoERelatorios"
-
-      - name: K06 — TestGrupoFWorkflow
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K06_TestGrupoFWorkflow --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoFWorkflow"
-
-      - name: K07 — TestGrupoGOrcamento
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K07_TestGrupoGOrcamento --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoGOrcamento"
-
-      - name: K08 — TestGrupoHPrazoEfetivo
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K08_TestGrupoHPrazoEfetivo --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoHPrazoEfetivo"
-
-      - name: K09 — TestGrupoIPersistencia
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K09_TestGrupoIPersistencia --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoIPersistencia"
-
-      - name: K10 — TestGrupoJSanitizacao
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K10_TestGrupoJSanitizacao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoJSanitizacao"
-
-      - name: K11 — TestGrupoKInjecao
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K11_TestGrupoKInjecao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoKInjecao"
-
-      - name: K12 — TestGrupoLClassificacao
-        if: "!cancelled() && steps.preparo.outcome == 'success'"
-        timeout-minutes: 4
-        env:
-          BRIEFING_DIAG_TIMEOUT_S: "40"
-        run: python "$SUP" --rotulo K12_TestGrupoLClassificacao --prazo 60 --amostra 45 --prazo-monitor 20 -- "$RUNNER_TEMP/dev/Scripts/python.exe" -u -m pytest -p no:cacheprovider -ra -v "tests/test_diagnostico_fontes.py::TestGrupoLClassificacao"
 
       - name: K13 — TestGrupoMCompressaoCrawlRetry
         if: "!cancelled() && steps.preparo.outcome == 'success'"

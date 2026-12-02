@@ -1,4 +1,4 @@
-"""Seguranca estrutural do workflow TEMPORARIO diagnostico_windows.yml (Fases 1B.1A.3 e 1B.1A.4)."""
+"""Seguranca estrutural do workflow TEMPORARIO diagnostico_windows.yml (Fases 1B.1A.3 a 1B.1A.5)."""
 
 from __future__ import annotations
 
@@ -76,12 +76,18 @@ def test_preparacao_unica_pelos_locks(job):
     assert sum("pip install" in p.get("run", "") for p in job["steps"]) == 1  # sem reinstalar por classe
 
 
-def test_uma_etapa_por_classe_na_ordem_do_arquivo(job):
+# Fase 1B.1A.5: K01-K12 ja aprovadas no Windows (run 46693001971); executam-se
+# somente as classes ainda nao validadas, com a numeracao original.
+PRIMEIRA_PENDENTE = 13
+
+
+def test_uma_etapa_por_classe_pendente_na_ordem_do_arquivo(job):
     classes = re.findall(r"^class (Test\w+)", ARQ_TESTES.read_text(encoding="utf-8"), re.M)
-    assert len(classes) == 19
+    assert len(classes) == 19 and classes[PRIMEIRA_PENDENTE - 1] == "TestGrupoMCompressaoCrawlRetry"
+    pendentes = classes[PRIMEIRA_PENDENTE - 1:]
     etapas = [p for p in job["steps"] if str(p.get("name", "")).startswith("K")]
-    assert [p["name"].split(" — ")[1] for p in etapas] == classes
-    for i, (p, c) in enumerate(zip(etapas, classes), 1):
+    assert [p["name"].split(" — ")[1] for p in etapas] == pendentes
+    for i, (p, c) in enumerate(zip(etapas, pendentes), PRIMEIRA_PENDENTE):
         assert p["if"] == COND_CLASSES
         assert p["run"].endswith(f'"tests/test_diagnostico_fontes.py::{c}"')
         assert f"--rotulo K{i:02d}_{c} " in p["run"]
