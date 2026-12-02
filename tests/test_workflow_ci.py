@@ -24,8 +24,10 @@ def _gatilhos(wf: dict) -> dict:
     return wf.get("on", wf.get(True))
 
 
-def test_unico_workflow_do_projeto():
-    assert sorted(p.name for p in WORKFLOWS.iterdir()) == ["ci.yml"]
+def test_somente_workflows_autorizados():
+    # Allowlist explicita: ci.yml (Fase 1A.2) e diagnostico_fontes.yml (Fase 1B.1A,
+    # manual; seguranca verificada em tests/test_diagnostico_fontes.py).
+    assert sorted(p.name for p in WORKFLOWS.iterdir()) == ["ci.yml", "diagnostico_fontes.yml"]
 
 
 def test_gatilhos_permitidos(wf):

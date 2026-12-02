@@ -13,6 +13,10 @@ from briefing.janela import RegrasJanela, calcular_janela
 RAIZ = Path(__file__).resolve().parents[1]
 CONFIG = RAIZ / "config"
 
+# Protecao preventiva (Fase 1B.1A.5): interrompe a coleta se algum Node ID
+# passar de 200 caracteres (ver tests/limite_node_ids.py).
+pytest_plugins = ["limite_node_ids"]
+
 
 @pytest.fixture(scope="session")
 def configuracao():

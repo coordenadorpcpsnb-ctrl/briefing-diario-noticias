@@ -377,6 +377,7 @@ class TestGrupoHSeguranca:
             "erro: admin:TOKEN123",
             "erro: https://admin:@www.reuters.com/",
         ],
+        ids=["url_com_token", "url_com_usuario", "token_em_texto", "usuario_e_token", "usuario_com_senha_vazia"],
     )
     def test_detector_acusa_vazamento_sintetico(self, mensagem):
         """Controle negativo: o verificador detecta token ou usuario nao redigidos."""
@@ -389,6 +390,7 @@ class TestGrupoHSeguranca:
             f"{_CAMINHO_WIN}: fontes[0].homepage_url: URL com credenciais: '{URL_REDIGIDA}'",
             "/home/admin/config/fontes.yaml: fontes[0].homepage_url: 'https://www.reuters.com/'",
         ],
+        ids=["url_redigida", "caminho_com_admin"],
     )
     def test_detector_aceita_mensagem_redigida(self, mensagem):
         _assert_sem_vazamento(mensagem)
