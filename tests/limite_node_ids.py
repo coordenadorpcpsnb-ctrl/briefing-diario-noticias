@@ -10,7 +10,8 @@ Regra interna (NAO e limite tecnico do pytest): Node ID com no maximo
 ``LIMITE_PADRAO`` caracteres. A verificacao roda na COLETA
 (``pytest_collection_modifyitems``), antes de qualquer teste executar, e
 interrompe a sessao com ``pytest.UsageError`` (codigo de saida diferente de
-zero). A mensagem e curta e sanitizada: arquivo, funcao, maior tamanho e
+zero), inclusive com ``--collect-only`` (a lista de itens e esvaziada antes de
+abortar, para que os IDs invalidos nao sejam listados). A mensagem e curta e sanitizada: arquivo, funcao, maior tamanho e
 quantidade de ocorrencias; nunca reproduz o ID nem os dados do parametro.
 Nao altera IDs nem a quantidade de casos.
 """
@@ -68,4 +69,10 @@ def resumo(achados: list[tuple[str, str, int]], limite: int = LIMITE_PADRAO) -> 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     achados = violacoes(item.nodeid for item in items)
     if achados:
+        # ``items`` e o proprio ``session.items``; o pytest chama
+        # ``pytest_collection_finish`` num ``finally`` e, com --collect-only,
+        # listaria todos os IDs (inclusive os gigantes). Esvaziar a lista antes
+        # de abortar evita essa listagem; nenhum teste executaria de qualquer
+        # forma, e nenhum ID e alterado.
+        items[:] = []
         raise pytest.UsageError(resumo(achados))
