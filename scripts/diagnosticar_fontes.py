@@ -67,7 +67,14 @@ SCHEMA_VERSION = "2.0"
 RAIZ = Path(__file__).resolve().parents[1]
 CONFIG_PADRAO = RAIZ / "config" / "diagnostico_fontes.yaml"
 FUSO_REFERENCIA = ZoneInfo("America/Sao_Paulo")
-GRUPOS_VALIDOS = ("florestal", "oficial_brasileiro", "imprensa_nacional", "imprensa_internacional", "completo")
+GRUPOS_ORIGINAIS = ("florestal", "oficial_brasileiro", "imprensa_nacional", "imprensa_internacional")
+# Grupos complementares (Fase 1B.1B.1): selecionam ENDPOINTS especificos
+# (campo grupo_complementar), nao fontes inteiras; cada um corresponde a um
+# grupo original (complementar_<original>).
+GRUPOS_COMPLEMENTARES = ("complementar_florestal", "complementar_oficial_brasileiro", "complementar_imprensa_nacional")
+GRUPOS_VALIDOS = GRUPOS_ORIGINAIS + ("completo",) + GRUPOS_COMPLEMENTARES
+PRIORIDADES = ("alta", "media", "baixa")
+ORIGENS_EVIDENCIA = ("rel_alternate", "redirecionamento", "busca_documental")
 TIPOS_ENDPOINT = ("pagina_html", "rss", "atom", "feed_desconhecido")
 TIPOS_FEED = ("rss", "atom", "feed_desconhecido")
 NATUREZAS = (
@@ -87,6 +94,7 @@ PROVENIENCIAS = (
     "hipotese_padrao_url",
     "hipotese_dominio_alternativo_busca",
     "hipotese_conhecimento_previo",
+    "descoberto_em_diagnostico_anterior",
 )
 ESTADOS_EXECUCAO = (
     "em_andamento",
@@ -1316,6 +1324,10 @@ class EndpointCandidato:
     justificativa: str
     restricoes: str
     host: str
+    # Somente endpoints complementares (Fase 1B.1B.1); None nos originais.
+    grupo_complementar: str | None = None
+    evidencia: Mapping[str, Any] | None = None
+    prioridade: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1369,8 +1381,8 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
             raise erro("hosts_autorizados", f"host invalido {h!r}")
 
     grupos_raw = dados["grupos"]
-    if not isinstance(grupos_raw, dict) or set(grupos_raw) != set(GRUPOS_VALIDOS) - {"completo"}:
-        raise erro("grupos", f"grupos esperados: {sorted(set(GRUPOS_VALIDOS) - {'completo'})}")
+    if not isinstance(grupos_raw, dict) or set(grupos_raw) != set(GRUPOS_ORIGINAIS):
+        raise erro("grupos", f"grupos esperados: {sorted(GRUPOS_ORIGINAIS)}")
     grupos: dict[str, tuple[str, ...]] = {}
     for nome, membros in grupos_raw.items():
         if not isinstance(membros, list) or not membros or len(set(membros)) != len(membros):
@@ -1389,10 +1401,11 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
     if not isinstance(dados["endpoints"], list) or not dados["endpoints"]:
         raise erro("endpoints", "lista nao vazia esperada")
     campos = {"source_id", "url", "tipo", "natureza", "proveniencia", "estado", "justificativa", "restricoes"}
+    campos_complementares = {"grupo_complementar", "evidencia", "prioridade"}
     for i, e in enumerate(dados["endpoints"]):
         c = f"endpoints[{i}]"
-        if not isinstance(e, dict) or set(e) != campos:
-            raise erro(c, f"campos esperados {sorted(campos)}")
+        if not isinstance(e, dict) or set(e) not in (campos, campos | campos_complementares):
+            raise erro(c, f"campos esperados {sorted(campos)} (complementares: + {sorted(campos_complementares)})")
         if e["source_id"] not in conhecidas:
             raise erro(c, f"fonte desconhecida {e['source_id']!r}")
         if e["tipo"] not in TIPOS_ENDPOINT:
@@ -1417,13 +1430,78 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
         chave = (e["source_id"], e["url"])
         if chave in vistos:
             raise erro(c, "endpoint duplicado")
+        if "grupo_complementar" in e:
+            _validar_complementar(e, grupos, endpoints, erro, c)
         vistos.add(chave)
         hosts_usados.add(host)
         endpoints.append(EndpointCandidato(host=host, **e))
     sobrando = sorted(set(hosts) - hosts_usados)
     if sobrando:
         raise erro("hosts_autorizados", f"hosts sem endpoint associado: {sobrando}")
+    for nome in GRUPOS_COMPLEMENTARES:
+        membros = tuple(dict.fromkeys(e.source_id for e in endpoints if e.grupo_complementar == nome))
+        if not membros:
+            raise erro("endpoints", f"grupo complementar {nome} sem endpoints")
+        grupos[nome] = membros
     return ConfigDiagnostico(limites, ua, tuple(hosts), grupos, dados["grupo_padrao"], tuple(endpoints), fontes)
+
+
+_DATA_ISO_EVIDENCIA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _validar_complementar(e: Mapping[str, Any], grupos: Mapping[str, tuple[str, ...]],
+                          anteriores: list[EndpointCandidato], erro: Callable[[str, str], ErroDiagnostico], c: str) -> None:
+    """Endpoint complementar (Fase 1B.1B.1): grupo, prioridade e evidencia
+    rastreavel. A URL nao pode repetir nenhum endpoint ja cadastrado."""
+    grupo = e["grupo_complementar"]
+    if grupo not in GRUPOS_COMPLEMENTARES:
+        raise erro(c, f"grupo_complementar invalido {grupo!r}")
+    original = grupo.removeprefix("complementar_")
+    if e["source_id"] not in grupos[original]:
+        raise erro(c, f"fonte {e['source_id']!r} nao pertence ao grupo {original}")
+    if e["prioridade"] not in PRIORIDADES:
+        raise erro(c, f"prioridade invalida {e['prioridade']!r}")
+    if any(a.url == e["url"] for a in anteriores):
+        raise erro(c, "URL complementar repete endpoint ja cadastrado")
+    ev = e["evidencia"]
+    if not isinstance(ev, dict) or set(ev) != {"origem", "run_id", "endpoint_origem", "data"}:
+        raise erro(c, "evidencia deve ter origem, run_id, endpoint_origem e data")
+    data = ev["data"]
+    if not isinstance(data, str) or not _DATA_ISO_EVIDENCIA.match(data):
+        raise erro(c, "evidencia.data deve ser AAAA-MM-DD")
+    try:
+        datetime.strptime(data, "%Y-%m-%d")
+    except ValueError:
+        raise erro(c, "evidencia.data invalida") from None
+    if ev["origem"] in ("rel_alternate", "redirecionamento"):
+        if e["proveniencia"] != "descoberto_em_diagnostico_anterior":
+            raise erro(c, "descoberta em diagnostico exige proveniencia descoberto_em_diagnostico_anterior")
+        if isinstance(ev["run_id"], bool) or not isinstance(ev["run_id"], int) or ev["run_id"] <= 0:
+            raise erro(c, "evidencia.run_id deve ser inteiro positivo")
+        origem = [a for a in anteriores if a.url == ev["endpoint_origem"] and a.grupo_complementar is None]
+        if not origem or origem[0].source_id != e["source_id"]:
+            raise erro(c, "evidencia.endpoint_origem deve ser endpoint original da mesma fonte")
+    elif ev["origem"] == "busca_documental":
+        if e["proveniencia"] != "documentacao_oficial_via_busca":
+            raise erro(c, "busca documental exige proveniencia documentacao_oficial_via_busca")
+        if ev["run_id"] is not None or ev["endpoint_origem"] is not None:
+            raise erro(c, "busca documental nao tem run_id nem endpoint_origem")
+    else:
+        raise erro(c, f"evidencia.origem invalida {ev['origem']!r}")
+
+
+def endpoints_do_grupo(config: ConfigDiagnostico, grupo: str) -> list[EndpointCandidato]:
+    """Selecao declarativa: grupos originais -> somente endpoints originais das
+    suas fontes (comportamento anterior preservado); complementares -> somente
+    os endpoints marcados com aquele grupo; completo -> todos os endpoints."""
+    if grupo not in GRUPOS_VALIDOS:
+        raise ErroDiagnostico(f"grupo invalido; validos: {list(GRUPOS_VALIDOS)}")
+    if grupo == "completo":
+        return list(config.endpoints)
+    if grupo in GRUPOS_COMPLEMENTARES:
+        return [e for e in config.endpoints if e.grupo_complementar == grupo]
+    fontes = set(config.grupos[grupo])
+    return [e for e in config.endpoints if e.grupo_complementar is None and e.source_id in fontes]
 
 
 # --------------------------------------------------------------------------
@@ -1791,7 +1869,7 @@ class Diagnostico:
             raise ErroDiagnostico(f"grupo invalido; validos: {list(GRUPOS_VALIDOS)}")
         fontes = self.config.grupos[grupo]
         por_fonte: dict[str, list[EndpointCandidato]] = {}
-        for e in self.config.endpoints:
+        for e in endpoints_do_grupo(self.config, grupo):
             por_fonte.setdefault(e.source_id, []).append(e)
         resultados = []
         for sid in fontes:
@@ -2141,7 +2219,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cfg = carregar_config_diagnostico(a.config, _fontes_cadastradas())
         if a.validar_config:
-            print(linha_log(f"OK: {len(cfg.endpoints)} endpoints candidatos, {len(cfg.hosts_autorizados)} hosts autorizados, grupos {list(cfg.grupos)}"))
+            por_grupo = {g: len(endpoints_do_grupo(cfg, g)) for g in GRUPOS_VALIDOS}
+            print(linha_log(f"OK: {len(cfg.endpoints)} endpoints candidatos, {len(cfg.hosts_autorizados)} hosts autorizados, "
+                            f"grupos {list(cfg.grupos)}, endpoints por grupo {por_grupo}"))
             return 0
         if a.saida is None:
             raise ErroDiagnostico("--saida e obrigatorio para executar o diagnostico")

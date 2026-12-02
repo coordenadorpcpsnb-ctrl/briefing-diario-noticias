@@ -265,7 +265,11 @@ notícias, **não** gera briefing, **não** publica, **não** habilita fontes e
   - `oficial_brasileiro`;
   - `imprensa_nacional`;
   - `imprensa_internacional`;
-  - `completo`: as 25 fontes de `fontes.yaml`.
+  - `completo`: as 25 fontes de `fontes.yaml`, com **todos** os endpoints
+    (originais e complementares);
+  - `complementar_florestal`, `complementar_oficial_brasileiro`,
+    `complementar_imprensa_nacional` (Fase 1B.1B.1): consultam **somente** os
+    endpoints marcados com `grupo_complementar` (ver abaixo).
 
   O workflow não aceita URLs nem comandos livres.
 
@@ -511,6 +515,75 @@ O cliente conecta diretamente, sem proxy. Por isso ele não funciona em
 ambientes que exigem proxy de saída, como o ambiente de desenvolvimento usado
 na Fase 1B.1.
 
+### Diagnóstico complementar (Fase 1B.1B.1)
+
+As quatro execuções manuais de 02/12/2026 rodaram sobre o commit `05a9393`:
+
+| Grupo | Run |
+|---|---|
+| `florestal` | 46891361834 |
+| `oficial_brasileiro` | 46892292218 |
+| `imprensa_nacional` | 46893218259 |
+| `imprensa_internacional` | 46893825839 |
+
+Elas revelaram feeds anunciados (`rel=alternate`) e redirecionamentos. Os
+candidatos complementares ficam em `config/diagnostico_fontes.yaml`, com
+campos adicionais:
+
+- `grupo_complementar`, `prioridade` (`alta`, `media` ou `baixa`) e
+  `evidencia` (`origem`, `run_id`, `endpoint_origem` e `data`);
+- `origem` pode ser `rel_alternate` ou `redirecionamento`, com run e endpoint
+  original **da mesma fonte**, ou `busca_documental`, sem run.
+
+A seleção é **por endpoint**:
+
+- os grupos originais consultam só os endpoints originais das suas fontes,
+  exatamente os 40 de antes;
+- cada `complementar_*` consulta só os seus endpoints;
+- `completo` consulta todos os 54.
+
+Os 14 complementares estão nos hosts já autorizados, sem nenhum host novo. A
+configuração rejeita:
+
+- grupo inexistente;
+- fonte fora do grupo original correspondente;
+- URL já cadastrada;
+- evidência incompleta ou inconsistente com a proveniência.
+
+Foram descartados os feeds de comentários (Mais Floresta, Forests News,
+InfoMoney) e de Web Stories (InfoMoney). Um endereço anunciado no HTML
+**não** é autorização de uso, e nenhum candidato está habilitado.
+
+### Backlog técnico registrado (não implementado)
+
+- **Fase 1B.2 (cliente HTTP definitivo):**
+  - refinar a detecção de CAPTCHA;
+  - tratar com segurança os redirecionamentos legítimos;
+  - classificar as restrições de acesso;
+  - definir políticas de requisição por host.
+- **Fase 1B.3 (RSS e Atom):**
+  - tratar `-0000` de forma fundamentada;
+  - distinguir publicação de atualização;
+  - avaliar a atualidade dos feeds;
+  - lidar com itens sem GUID e com feeds fora de ordem;
+  - avaliar todos os itens, sem parar cedo por data;
+  - parametrizar o ano no feed do BCB.
+- **Fase 1B.4 (HTML):**
+  - validar a data em cada página individual;
+  - distinguir a data da listagem da data da notícia;
+  - extrair a data de publicação original;
+  - refinar a detecção de links de termos de uso.
+- **Fases 1B.5 e 1C:**
+  - coleta periódica de fontes de alta frequência;
+  - armazenamento intermediário de metadados;
+  - risco de perder notícias em feeds curtos;
+  - monitoramento da frequência de atualização.
+- **Fase 2:**
+  - deduplicação entre feeds;
+  - identificação de conteúdo sindicado;
+  - independência das fontes;
+  - validação temporal individual.
+
 ### Componentes para reaproveitamento na Fase 1B.2
 
 A Fase 1B.2 avaliará extrair estes componentes de `scripts/` para
@@ -728,8 +801,10 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
 | 1A.1 | Correções de contratos, portabilidade e configuração | integrada à main (PR #1) |
 | 1A.2 | CI e reprodutibilidade | integrada à main (PR #1) |
 | 1B.1 | Investigação documental das fontes | concluída com ressalvas (acesso bloqueado no ambiente de desenvolvimento) |
-| 1B.1A | Diagnóstico operacional via GitHub Actions | em revisão na PR #2 (não executado contra fontes reais) |
-| 1B.1A.1 | Segurança e robustez operacional do diagnóstico | **etapa atual** (PR #2; não executado contra fontes reais) |
+| 1B.1A | Diagnóstico operacional via GitHub Actions | integrada à main (PR #2) |
+| 1B.1A.1 | Segurança e robustez operacional do diagnóstico | integrada à main (PR #2) |
+| 1B.1B | Execução manual dos diagnósticos (4 grupos) | concluída (02/12/2026; nenhuma fonte habilitada) |
+| 1B.1B.1 | Diagnóstico complementar dos endpoints | **etapa atual** (configurado; não executado) |
 | 1B.2 | Extração do núcleo de rede para `src/briefing/` | não iniciada |
 | 1B | Coletores RSS e fontes diretas (com proteção SSRF) | não iniciada |
 | 1C | Workflow experimental de coleta | não iniciada |

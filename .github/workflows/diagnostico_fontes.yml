@@ -6,6 +6,8 @@
 # - Sem secrets, permissao somente leitura, sem publicacao e sem commits.
 # - O unico input e a escolha de um GRUPO predefinido (choice); nao ha URLs
 #   livres. O script revalida o grupo e a allowlist de hosts.
+# - Grupos complementar_* (Fase 1B.1B.1) consultam somente os endpoints
+#   complementares marcados em config/diagnostico_fontes.yaml.
 # - Actions fixadas por SHA completo verificado no repositorio oficial em
 #   30/11/2026.
 # - Orcamento temporal (Fase 1B.1A.1): job <= 15 min; passo do diagnostico
@@ -31,6 +33,9 @@ on:
           - imprensa_nacional
           - imprensa_internacional
           - completo
+          - complementar_florestal
+          - complementar_oficial_brasileiro
+          - complementar_imprensa_nacional
 
 permissions:
   contents: read

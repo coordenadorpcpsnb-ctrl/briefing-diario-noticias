@@ -13,6 +13,14 @@
 #     hipotese_padrao_url                         padrao comum (ex.: WordPress /feed/); NAO prova existencia
 #     hipotese_dominio_alternativo_busca          dominio alternativo observado em resultados de busca
 #     hipotese_conhecimento_previo                endereco conhecido previamente, nao verificado
+#     descoberto_em_diagnostico_anterior          anunciado (rel=alternate) ou destino de redirecionamento
+#                                                 registrado num diagnostico anterior (Fase 1B.1B.1)
+# - Endpoints COMPLEMENTARES (Fase 1B.1B.1) tem tambem grupo_complementar,
+#   prioridade (alta|media|baixa) e evidencia {origem, run_id, endpoint_origem,
+#   data}. Grupos originais consultam somente endpoints SEM grupo_complementar
+#   (comportamento anterior preservado); complementar_<grupo> consulta somente
+#   os endpoints marcados; "completo" consulta TODOS (originais + complementares).
+#   Um endereco anunciado no HTML NAO e autorizacao de uso.
 # - natureza (declarada, NAO verificada): feed_jornalistico, pagina_noticias,
 #   pagina_institucional, repositorio_cientifico, documentacao_tecnica,
 #   endpoint_descoberta, natureza_desconhecida. repositorio_cientifico e
@@ -409,3 +417,173 @@ endpoints:
     estado: nao_confirmado
     justificativa: "Endereco previamente conhecido; nao confirmado na Fase 1B.1."
     restricoes: "Hipotese; termos de uso de feeds da BBC nao verificados."
+
+  # ---------------- Complementares (Fase 1B.1B.1) ----------------
+
+  - source_id: forests_news
+    url: "https://www.forestsnews.org/pt-br/feed"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Feed RSS anunciado (rel=alternate) na pagina em portugues; noticias em portugues priorizadas."
+    restricoes: "Descartado o feed de comentarios anunciado na mesma pagina. forestsnews.cifor.org nao e reconsultado. Termos de uso nao avaliados."
+    grupo_complementar: complementar_florestal
+    prioridade: alta
+    evidencia: {origem: rel_alternate, run_id: 46891361834, endpoint_origem: "https://www.forestsnews.org/pt-br", data: "2026-12-02"}
+
+  - source_id: embrapa_florestas
+    url: "https://www.embrapa.br/en/busca-de-noticias/-/noticia/rss"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Feed 'Noticias Embrapa' (geral, todas as unidades) em www.embrapa.br, localizado por busca documental em 02/12/2026."
+    restricoes: "Feed corporativo, nao especifico da Embrapa Florestas; caminho /en/ pode trazer apenas parte do conteudo. Nao substitui noticias por publicacoes cientificas. Termos nao avaliados."
+    grupo_complementar: complementar_florestal
+    prioridade: baixa
+    evidencia: {origem: busca_documental, run_id: null, endpoint_origem: null, data: "2026-12-02"}
+
+  - source_id: ministerio_mdic
+    url: "https://www.gov.br/mdic/pt-br/assuntos/noticias/ultimas-noticias/RSS"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Um dos tres feeds anunciados (rel=alternate) na pagina de noticias do MDIC."
+    restricoes: "Os tres podem ter conteudo equivalente; se confirmado, selecionar apenas um posteriormente. Termos de uso do gov.br nao avaliados para reproducao."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: alta
+    evidencia: {origem: rel_alternate, run_id: 46892292218, endpoint_origem: "https://www.gov.br/mdic/pt-br/assuntos/noticias", data: "2026-12-02"}
+
+  - source_id: ministerio_mdic
+    url: "https://www.gov.br/mdic/pt-br/assuntos/noticias/ultimas-noticias/rss.xml"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Um dos tres feeds anunciados (rel=alternate) na pagina de noticias do MDIC."
+    restricoes: "Os tres podem ter conteudo equivalente; se confirmado, selecionar apenas um posteriormente. Termos de uso do gov.br nao avaliados para reproducao."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: media
+    evidencia: {origem: rel_alternate, run_id: 46892292218, endpoint_origem: "https://www.gov.br/mdic/pt-br/assuntos/noticias", data: "2026-12-02"}
+
+  - source_id: ministerio_mdic
+    url: "https://www.gov.br/mdic/pt-br/assuntos/noticias/ultimas-noticias/atom.xml"
+    tipo: atom
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Um dos tres feeds anunciados (rel=alternate) na pagina de noticias do MDIC."
+    restricoes: "Os tres podem ter conteudo equivalente; se confirmado, selecionar apenas um posteriormente. Termos de uso do gov.br nao avaliados para reproducao."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: media
+    evidencia: {origem: rel_alternate, run_id: 46892292218, endpoint_origem: "https://www.gov.br/mdic/pt-br/assuntos/noticias", data: "2026-12-02"}
+
+  - source_id: ministerio_fazenda
+    url: "https://www.gov.br/fazenda/RSS"
+    tipo: feed_desconhecido
+    natureza: natureza_desconhecida
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Endereco RSS do Ministerio da Fazenda no portal gov.br, localizado por busca documental em 02/12/2026 (diferente da pagina explicativa /pt-br/rss/o-que-e)."
+    restricoes: "Escopo desconhecido (pode reunir todo o conteudo do portal, nao so noticias); busca indicou itens possivelmente desatualizados."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: media
+    evidencia: {origem: busca_documental, run_id: null, endpoint_origem: null, data: "2026-12-02"}
+
+  - source_id: ministerio_mma
+    url: "https://www.gov.br/mma/pt-br/noticias/"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Pagina publica alternativa de noticias do MMA, localizada por busca documental em 02/12/2026; a pagina anterior redirecionou para login."
+    restricoes: "Nao consultar enderecos de autenticacao, cookies ou login. Termos de uso nao avaliados."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: media
+    evidencia: {origem: busca_documental, run_id: null, endpoint_origem: null, data: "2026-12-02"}
+
+  - source_id: instituto_aco_brasil
+    url: "https://www.acobrasil.org.br/site/"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Destino do redirecionamento HTTP 301 registrado para a pagina principal."
+    restricoes: "RSS anterior (/site/feed/) trouxe apenas um item de 2019; nenhum caminho WordPress foi presumido."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: alta
+    evidencia: {origem: redirecionamento, run_id: 46892292218, endpoint_origem: "https://www.acobrasil.org.br/", data: "2026-12-02"}
+
+  - source_id: instituto_aco_brasil
+    url: "https://www.acobrasil.org.br/site/en/industry-data/"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Pagina publica de dados da industria (estatisticas siderurgicas), localizada por busca documental em 02/12/2026."
+    restricoes: "Pagina em ingles e institucional/estatistica, nao noticiosa; os PDFs estatisticos nao sao endpoints do briefing."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: baixa
+    evidencia: {origem: busca_documental, run_id: null, endpoint_origem: null, data: "2026-12-02"}
+
+  - source_id: iba
+    url: "https://iba.org/en/communications/press-room/"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Arquivo publico de releases (Press Room) da Iba, localizado por busca documental em 02/12/2026."
+    restricoes: "Pagina inicial apresentou indicio de CAPTCHA: nao contornar. /eng/releases (HTTP 404) nao e repetido. Termos nao avaliados."
+    grupo_complementar: complementar_oficial_brasileiro
+    prioridade: media
+    evidencia: {origem: busca_documental, run_id: null, endpoint_origem: null, data: "2026-12-02"}
+
+  - source_id: valor_economico
+    url: "https://valor.globo.com/rss/valor"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Feed RSS anunciado (rel=alternate) no portal; avaliado como endpoint publico independente."
+    restricoes: "Portal principal com indicio de CAPTCHA: nenhuma tecnica de contorno. Termos de uso (Globo) nao avaliados; conteudo possivelmente sob assinatura."
+    grupo_complementar: complementar_imprensa_nacional
+    prioridade: alta
+    evidencia: {origem: rel_alternate, run_id: 46893218259, endpoint_origem: "https://valor.globo.com/", data: "2026-12-02"}
+
+  - source_id: estadao
+    url: "https://www.estadao.com.br/arc/outboundfeeds/feeds/rss/sections/geral/?body=%7B%22layout%22%3A%22google-news%22%7D"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Feed RSS anunciado (rel=alternate) no portal; query string preservada literalmente."
+    restricoes: "O parametro google-news e apenas o layout do feed do proprio Estadao; nenhuma integracao com Google News. Termos de uso nao avaliados."
+    grupo_complementar: complementar_imprensa_nacional
+    prioridade: alta
+    evidencia: {origem: rel_alternate, run_id: 46893218259, endpoint_origem: "https://www.estadao.com.br/", data: "2026-12-02"}
+
+  - source_id: o_globo
+    url: "https://oglobo.globo.com/rss/oglobo"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Feed RSS anunciado (rel=alternate) no portal."
+    restricoes: "Termos de uso (Globo) nao avaliados; conteudo possivelmente sob assinatura."
+    grupo_complementar: complementar_imprensa_nacional
+    prioridade: alta
+    evidencia: {origem: rel_alternate, run_id: 46893218259, endpoint_origem: "https://oglobo.globo.com/", data: "2026-12-02"}
+
+  - source_id: infomoney
+    url: "https://www.infomoney.com.br/feed/"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Feed RSS geral anunciado (rel=alternate) no portal; o feed de mercados anterior estava vazio."
+    restricoes: "Descartados os feeds de comentarios e de Web Stories anunciados na mesma pagina. Termos nao avaliados."
+    grupo_complementar: complementar_imprensa_nacional
+    prioridade: alta
+    evidencia: {origem: rel_alternate, run_id: 46893218259, endpoint_origem: "https://www.infomoney.com.br/", data: "2026-12-02"}
