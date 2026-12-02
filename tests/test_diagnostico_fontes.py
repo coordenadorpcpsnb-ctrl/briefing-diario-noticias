@@ -233,7 +233,9 @@ class TestGrupoAConfiguracao:
         assert len(c.grupos["completo"]) == 25 and set(c.grupos["completo"]) == set(FONTES)
         assert all(e.estado == "nao_confirmado" for e in c.endpoints)
         assert all(e.proveniencia in D.PROVENIENCIAS for e in c.endpoints)
-        assert all(e.natureza in D.NATUREZAS for e in c.endpoints) and len(c.endpoints) == 40
+        assert all(e.natureza in D.NATUREZAS for e in c.endpoints)
+        # 40 candidatos originais (Fase 1B.1A) + 14 complementares (Fase 1B.1B.1)
+        assert sum(e.grupo_complementar is None for e in c.endpoints) == 40 and len(c.endpoints) == 54
 
     def test_florestais_tem_candidatos(self):
         ids = {e.source_id for e in cfg_real().endpoints}
