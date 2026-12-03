@@ -1438,8 +1438,9 @@ def carregar_fontes_candidatas(caminho: Path, fontes_operacionais: Iterable[str]
 
     if not isinstance(dados, dict) or set(dados) != {"versao", "fontes"}:
         raise erro("<raiz>", "chaves esperadas ['fontes', 'versao']")
-    if dados["versao"] != 1 or isinstance(dados["versao"], bool):
-        raise erro("versao", "somente 1")
+    # Inteiro genuino: rejeita 1.0, booleanos, textos e nulos.
+    if type(dados["versao"]) is not int or dados["versao"] != 1:
+        raise erro("versao", "somente o inteiro 1")
     if not isinstance(dados["fontes"], list) or not dados["fontes"]:
         raise erro("fontes", "lista nao vazia esperada")
     operacionais = set(fontes_operacionais)
@@ -1456,7 +1457,7 @@ def carregar_fontes_candidatas(caminho: Path, fontes_operacionais: Iterable[str]
         if set(f) != set(CAMPOS_CANDIDATA):
             raise erro(c, f"campos esperados {sorted(CAMPOS_CANDIDATA)}")
         sid = f["source_id"]
-        if not isinstance(sid, str) or not _ID_FONTE_RE.match(sid):
+        if not isinstance(sid, str) or not _ID_FONTE_RE.fullmatch(sid):
             raise erro(c, "source_id vazio ou invalido")
         if sid in resultado:
             raise erro(c, f"source_id duplicado {sid!r}")
@@ -1469,15 +1470,16 @@ def carregar_fontes_candidatas(caminho: Path, fontes_operacionais: Iterable[str]
             raise erro(c, "country: codigo ISO de 2 letras ou INT")
         if f["language"] is not None and (not isinstance(f["language"], str) or not re.fullmatch(r"[a-z]{2}", f["language"])):
             raise erro(c, "language: codigo de 2 letras ou nulo")
-        if f["family"] not in familias:
+        if not isinstance(f["family"], str) or f["family"] not in familias:
             raise erro(c, f"family nao reconhecida {f['family']!r}")
-        if not isinstance(f["themes"], list) or not f["themes"] or len(set(f["themes"])) != len(f["themes"]) \
-                or not all(isinstance(t, str) for t in f["themes"]):
-            raise erro(c, "themes: lista nao vazia e sem duplicados")
+        # Tipos verificados ANTES de set(): elementos nao textuais nao geram TypeError.
+        if not isinstance(f["themes"], list) or not f["themes"] or not all(isinstance(t, str) for t in f["themes"]) \
+                or len(set(f["themes"])) != len(f["themes"]):
+            raise erro(c, "themes: lista nao vazia de textos, sem duplicados")
         desconhecidos = sorted(set(f["themes"]) - temas)
         if desconhecidos:
             raise erro(c, f"tema inexistente {desconhecidos}")
-        if not isinstance(f["subthemes"], list) or not all(isinstance(t, str) and _ETIQUETA_RE.match(t) for t in f["subthemes"]) \
+        if not isinstance(f["subthemes"], list) or not all(isinstance(t, str) and _ETIQUETA_RE.fullmatch(t) for t in f["subthemes"]) \
                 or len(set(f["subthemes"])) != len(f["subthemes"]):
             raise erro(c, "subthemes: lista de etiquetas documentais validas")
         for k, validos in (("nature", NATUREZAS_FONTE), ("relevance", RELEVANCIAS),
@@ -1516,7 +1518,10 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
     except ErroConfiguracao as exc:
         raise ErroDiagnostico(str(exc)) from None
     candidatas = carregar_fontes_candidatas(caminho_candidatas, fontes, temas_validos)
-    conhecidas = set(fontes) | set(candidatas)
+    operacionais = set(fontes)
+    # Resolucao de endpoints: operacionais + candidatas (regras especificas abaixo).
+    # Grupos historicos: EXCLUSIVAMENTE fontes operacionais.
+    conhecidas = operacionais | set(candidatas)
 
     def erro(campo: str, motivo: str) -> ErroDiagnostico:
         return ErroDiagnostico(f"{caminho.name}: {campo}: {motivo}")
@@ -1552,9 +1557,14 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
         raise erro("grupos", f"grupos esperados: {sorted(GRUPOS_ORIGINAIS)}")
     grupos: dict[str, tuple[str, ...]] = {}
     for nome, membros in grupos_raw.items():
+        if isinstance(membros, list) and not all(isinstance(m, str) for m in membros):
+            raise erro(f"grupos.{nome}", "membros devem ser identificadores textuais")
         if not isinstance(membros, list) or not membros or len(set(membros)) != len(membros):
             raise erro(f"grupos.{nome}", "lista nao vazia e sem duplicados")
-        desconhecidas = sorted(set(membros) - conhecidas)
+        candidatas_no_grupo = sorted(set(membros) & set(candidatas))
+        if candidatas_no_grupo:
+            raise erro(f"grupos.{nome}", f"fonte candidata nao pode integrar grupo historico: {candidatas_no_grupo}")
+        desconhecidas = sorted(set(membros) - operacionais)
         if desconhecidas:
             raise erro(f"grupos.{nome}", f"fontes desconhecidas: {desconhecidas}")
         grupos[nome] = tuple(membros)
@@ -1572,6 +1582,9 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
     campos_ampliacao = {"grupo_ampliacao", "evidencia"}
     for i, e in enumerate(dados["endpoints"]):
         c = f"endpoints[{i}]"
+        if isinstance(e, dict) and "grupo_complementar" in e and isinstance(e.get("source_id"), str) \
+                and e["source_id"] in candidatas:
+            raise erro(c, "fonte candidata nao pode pertencer a grupo complementar")
         if not isinstance(e, dict) or set(e) not in (campos, campos | campos_complementares, campos | campos_ampliacao):
             raise erro(c, f"campos esperados {sorted(campos)} (complementares: + {sorted(campos_complementares)}; "
                           f"ampliacao: + {sorted(campos_ampliacao)})")
@@ -1856,6 +1869,9 @@ class Diagnostico:
         self.tentativas = 0
         self.sequencia = 0
         self._meta: dict[str, Any] = {}
+        # Falha segura: antes de executar() definir o conjunto do grupo, NENHUMA
+        # URL e permitida (inclusive robots.txt).
+        self._urls_permitidas: frozenset[str] = frozenset()
 
     # ----------------------------------------------------------------- base
     @staticmethod
@@ -1874,8 +1890,7 @@ class Diagnostico:
 
     # ------------------------------------------------------------- requisicao
     def _requisitar(self, url: str) -> dict[str, Any]:
-        permitidas = getattr(self, "_urls_permitidas", None)
-        if permitidas is not None and url not in permitidas:
+        if url not in self._urls_permitidas:
             raise ErroSeguranca("URL nao declarada para este grupo")
         inicio = time.monotonic()
         self.tentativas += 1
@@ -2093,7 +2108,7 @@ class Diagnostico:
         for e in selecionados:
             por_fonte.setdefault(e.source_id, []).append(e)
         # Somente URLs DECLARADAS (e o robots.txt dos seus hosts) podem ser requisitadas.
-        self._urls_permitidas = {e.url for e in selecionados} | {f"https://{e.host}/robots.txt" for e in selecionados}
+        self._urls_permitidas = frozenset({e.url for e in selecionados} | {f"https://{e.host}/robots.txt" for e in selecionados})
         candidatas = set(self.config.fontes_candidatas)
         resultados = []
         for sid in fontes:

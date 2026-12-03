@@ -402,6 +402,209 @@ def test_url_nao_declarada_rejeitada_mesmo_em_host_autorizado():
     assert len(rede.pedidos) == n  # nenhuma requisicao foi feita
 
 
+# ------------------------------------------------------------ guarda de URLs (Fase 1B.1B.2B.1)
+# Referencia: grupo ampliacao_ia. Toda URL abaixo deve ser recusada ANTES do
+# transporte simulado (nenhum pedido novo em Rede.pedidos).
+def _outros_endpoints() -> list:
+    vistos: dict[str, int] = {}
+    casos = []
+    for e in diag_base()["endpoints"]:
+        if e.get("grupo_ampliacao") == "ampliacao_ia":
+            continue
+        n = vistos[e["source_id"]] = vistos.get(e["source_id"], 0) + 1
+        casos.append(pytest.param(e["url"], id=f"{e['source_id']}_{n}"))
+    return casos
+
+
+OUTROS_ENDPOINTS = _outros_endpoints()
+_BASE = "https://deepmind.google/blog/rss.xml"
+VARIANTES_REJEITADAS = [
+    # 13 variantes de normalizacao investigadas na auditoria da PR #4
+    pytest.param(_BASE + "?x=1", id="query"),
+    pytest.param(_BASE + "#f", id="fragmento"),
+    pytest.param(_BASE + "/", id="barra_final"),
+    pytest.param("HTTPS://deepmind.google/blog/rss.xml", id="esquema_maiusculo"),
+    pytest.param("https://DEEPMIND.GOOGLE/blog/rss.xml", id="host_maiusculo"),
+    pytest.param("https://deepmind.google:443/blog/rss.xml", id="porta_443_explicita"),
+    pytest.param("https://deepmind.google./blog/rss.xml", id="host_ponto_final"),
+    pytest.param("http://deepmind.google/blog/rss.xml", id="http"),
+    pytest.param(_BASE + "%2F", id="barra_codificada"),
+    pytest.param(" " + _BASE, id="espaco_inicial"),
+    pytest.param("https://deepmind.google/blog/rss.xml/../rss.xml", id="ponto_ponto"),
+    pytest.param("https://deepmind.google/robots.txt?x", id="robots_query"),
+    pytest.param("https://deepmind.google//robots.txt", id="robots_barra_dupla"),
+    # caminhos nao declarados em hosts autorizados
+    pytest.param("https://openai.com/outro-caminho", id="caminho_nao_declarado"),
+    pytest.param("https://openai.com/", id="raiz_do_host"),
+    pytest.param("https://www.anthropic.com/news/x", id="subcaminho"),
+    pytest.param("https://openai.com/news/RSS.xml", id="caminho_maiusculo"),
+    pytest.param("https://openai.com/news/rss%2Exml", id="caractere_codificado"),
+    pytest.param("https://www.openai.com/news/rss.xml", id="host_com_www"),
+    # variacoes indevidas de robots.txt
+    pytest.param("http://openai.com/robots.txt", id="robots_http"),
+    pytest.param("https://openai.com/ROBOTS.TXT", id="robots_maiusculo"),
+    pytest.param("https://openai.com:443/robots.txt", id="robots_porta"),
+    pytest.param("https://openai.com/robots.txt#x", id="robots_fragmento"),
+    pytest.param("https://openai.com/sub/robots.txt", id="robots_subdiretorio"),
+    pytest.param("https://www.fao.org/robots.txt", id="robots_de_outro_grupo"),
+    # protocolos, portas, parametros, credenciais e espacos
+    pytest.param("ftp://openai.com/news/rss.xml", id="ftp"),
+    pytest.param("https://openai.com:8443/news/rss.xml", id="porta_8443"),
+    pytest.param("https://openai.com/news/rss.xml?utm_source=x", id="parametro_utm"),
+    pytest.param("https://u:p@openai.com/news/rss.xml", id="credenciais"),
+    pytest.param("https://openai.com/news/rss.xml ", id="espaco_final"),
+    pytest.param("https://openai.com/news/rss.xml\n", id="quebra_de_linha"),
+]
+
+
+@pytest.fixture(scope="module")
+def diag_ia():
+    d, rede = _diagnostico()
+    d.executar("ampliacao_ia", "t", "r", "s")
+    return d, rede
+
+
+def test_conjunto_permitido_e_exatamente_o_declarado(diag_ia):
+    d, _ = diag_ia
+    hosts = {u.split("/")[2] for u in ESPERADO_AMPLIACAO["ampliacao_ia"]}
+    assert d._urls_permitidas == ESPERADO_AMPLIACAO["ampliacao_ia"] | {f"https://{h}/robots.txt" for h in hosts}
+    assert len(d._urls_permitidas) == 10 and isinstance(d._urls_permitidas, frozenset)
+
+
+def _assert_rejeitada_sem_transporte(d, rede, url):
+    n = len(rede.pedidos)
+    with pytest.raises(D.ErroSeguranca, match="nao declarada"):
+        d._requisitar(url)
+    assert len(rede.pedidos) == n
+
+
+@pytest.mark.parametrize("url", OUTROS_ENDPOINTS)
+def test_endpoint_de_outro_grupo_rejeitado(diag_ia, url):
+    _assert_rejeitada_sem_transporte(*diag_ia, url)
+
+
+@pytest.mark.parametrize("url", VARIANTES_REJEITADAS)
+def test_variante_nao_declarada_rejeitada(diag_ia, url):
+    _assert_rejeitada_sem_transporte(*diag_ia, url)
+
+
+def test_cobertura_das_urls_rejeitadas():
+    assert len(OUTROS_ENDPOINTS) == 74 and len(VARIANTES_REJEITADAS) == 31
+    urls = [p.values[0] for p in OUTROS_ENDPOINTS + VARIANTES_REJEITADAS]
+    assert len(set(urls)) == len(urls) and not set(urls) & ESPERADO_AMPLIACAO["ampliacao_ia"]
+
+
+def test_falha_segura_antes_da_inicializacao():
+    d, rede = _diagnostico()
+    assert d._urls_permitidas == frozenset()
+    for url in sorted(ESPERADO_AMPLIACAO["ampliacao_ia"]) + ["https://openai.com/robots.txt"]:
+        with pytest.raises(D.ErroSeguranca, match="nao declarada"):
+            d._requisitar(url)
+    with pytest.raises(D.ErroSeguranca, match="nao declarada"):
+        d._robots("openai.com")
+    e = next(x for x in cfg().endpoints if x.source_id == "openai")
+    with pytest.raises(D.ErroSeguranca, match="nao declarada"):
+        d._diagnosticar_endpoint(e)
+    assert rede.pedidos == [] and d.tentativas == 0
+
+
+def test_rejeicao_da_guarda_interrompe_a_execucao(monkeypatch):
+    d, rede = _diagnostico()
+    monkeypatch.setattr(d, "_diagnosticar_endpoint", lambda e: d._requisitar(e.url + "?desvio=1"))
+    with pytest.raises(D.ErroSeguranca, match="nao declarada"):
+        d.executar("ampliacao_ia", "t", "r", "s")  # propagada; nunca convertida em sucesso
+    assert rede.pedidos == []
+
+
+# ------------------------------------------------------------ isolamento dos grupos (Fase 1B.1B.2B.1)
+@pytest.mark.parametrize("grupo", D.GRUPOS_ORIGINAIS)
+def test_candidata_em_grupo_historico_rejeitada_na_carga(tmp_path, grupo):
+    d = diag_base()
+    d["grupos"][grupo].append("openai")
+    with pytest.raises(D.ErroDiagnostico, match=f"grupos.{grupo}: fonte candidata nao pode integrar grupo historico"):
+        cfg_de(d, tmp_path)
+
+
+def test_membro_nao_textual_em_grupo_historico_rejeitado(tmp_path):
+    d = diag_base()
+    d["grupos"]["florestal"].append(["openai"])
+    with pytest.raises(D.ErroDiagnostico, match="identificadores textuais"):
+        cfg_de(d, tmp_path)
+
+
+def test_candidata_em_grupo_complementar_rejeitada(tmp_path):
+    d = diag_base()
+    e = next(x for x in d["endpoints"] if x["source_id"] == "openai")
+    e.pop("grupo_ampliacao")
+    e.update(grupo_complementar="complementar_florestal", prioridade="alta",
+             evidencia={"origem": "busca_documental", "run_id": None, "endpoint_origem": None, "data": "2026-12-02"})
+    with pytest.raises(D.ErroDiagnostico, match="candidata nao pode pertencer a grupo complementar"):
+        cfg_de(d, tmp_path)
+
+
+def test_grupos_isolados_por_cadastro():
+    c = cfg()
+    operacionais, candidatas = set(c.fontes_cadastradas), set(c.fontes_candidatas)
+    brutos = diag_base()["grupos"]
+    for g in D.GRUPOS_ORIGINAIS:
+        assert c.grupos[g] == tuple(brutos[g]) and set(c.grupos[g]) <= operacionais
+    for g in D.GRUPOS_COMPLEMENTARES:
+        assert set(c.grupos[g]) <= operacionais
+        assert all(e.source_id in operacionais for e in D.endpoints_do_grupo(c, g))
+    for g in D.GRUPOS_AMPLIACAO:
+        assert set(c.grupos[g]) <= candidatas
+        assert all(e.source_id in candidatas for e in D.endpoints_do_grupo(c, g))
+    assert c.grupos["completo"] == c.fontes_cadastradas
+    assert all(e.grupo_ampliacao is None for e in c.endpoints if e.source_id in operacionais)
+
+
+# ------------------------------------------------------------ validacao estrita (Fase 1B.1B.2B.1)
+@pytest.mark.parametrize("versao", [1.0, True, False, "1", None, 0, 2, -1],
+                         ids=["float_1_0", "true", "false", "texto_1", "nulo", "zero", "dois", "menos_um"])
+def test_versao_exige_inteiro_1(tmp_path, versao):
+    d = candidatas_base()
+    d["versao"] = versao
+    with pytest.raises(D.ErroDiagnostico, match="versao: somente o inteiro 1"):
+        carregar_candidatas_de(d, tmp_path)
+
+
+@pytest.mark.parametrize("campo,valor,trecho", [
+    ("family", ["government"], "family nao reconhecida"),
+    ("family", {"a": 1}, "family nao reconhecida"),
+    ("themes", [["inteligencia_artificial"]], "themes:"),
+    ("themes", [{"a": 1}], "themes:"),
+    ("themes", [1], "themes:"),
+    ("subthemes", [["gpt"]], "subthemes:"),
+    ("source_id", ["openai"], "source_id vazio ou invalido"),
+], ids=["family_lista", "family_dict", "themes_lista_aninhada", "themes_dict", "themes_numero",
+        "subthemes_lista_aninhada", "source_id_lista"])
+def test_tipos_invalidos_geram_erro_controlado(tmp_path, campo, valor, trecho):
+    d = candidatas_base()
+    d["fontes"][0][campo] = valor
+    with pytest.raises(D.ErroDiagnostico, match=trecho):
+        carregar_candidatas_de(d, tmp_path)
+
+
+@pytest.mark.parametrize("campo,valor", [
+    ("source_id", "openai\n"), ("source_id", "openai\t"), ("source_id", "open ai"), ("source_id", "openai\x00"),
+    ("source_id", "OpenAI"), ("source_id", "openai-x"),
+    ("subthemes", ["gpt\n"]), ("subthemes", ["a b"]), ("subthemes", ["x\x01"]), ("subthemes", ["Modelos"]),
+], ids=["sid_quebra_final", "sid_tab", "sid_espaco", "sid_nulo", "sid_maiuscula", "sid_hifen",
+        "sub_quebra_final", "sub_espaco", "sub_controle", "sub_maiuscula"])
+def test_identificadores_exigem_correspondencia_integral(tmp_path, campo, valor):
+    d = candidatas_base()
+    d["fontes"][0][campo] = valor
+    with pytest.raises(D.ErroDiagnostico, match=campo):
+        carregar_candidatas_de(d, tmp_path)
+
+
+def test_identificadores_validos_preservados():
+    cand = D.carregar_fontes_candidatas(CANDIDATAS, FONTES, TEMAS)
+    assert all(D._ID_FONTE_RE.fullmatch(s) for s in cand)
+    assert all(D._ETIQUETA_RE.fullmatch(t) for f in cand.values() for t in f.subthemes)
+    assert len(cand) == 25
+
+
 def test_relatorio_historico_sem_origem_cadastral_continua_valido():
     d, _ = _diagnostico()
     rel = d.executar("ampliacao_clima", "t", "r", "s")

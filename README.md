@@ -643,6 +643,35 @@ Backlog acrescentado nesta fase (não implementado):
 - **Avaliação jurídica:** coleta, armazenamento, processamento por IA e
   publicação.
 
+#### Reforço de validação (Fase 1B.1B.2B.1)
+
+Correções feitas após a auditoria da PR #4. Nenhum cadastro, host ou endpoint
+foi alterado.
+
+- **Agregadores:** no conjunto total de hosts, `deepmind.google` é uma exceção
+  individual e o único host que pode conter "google". A regra original
+  continua intacta sobre os 29 hosts históricos. O teste também demonstra que
+  a regra detecta hosts hipotéticos como `news.google.com.br`, `google.com`,
+  `feeder.co`, `feedspot`, `follow.it` e `rss.app`.
+- **Guarda de URLs:**
+  - falha segura: antes de `executar()` definir o grupo, nenhuma URL é
+    permitida, nem mesmo robots.txt;
+  - testes permanentes cobrem os 74 endpoints de outros grupos e 31 variantes
+    (normalização, caminhos não declarados, robots.txt, protocolos, portas,
+    parâmetros e credenciais), todas recusadas sem chegar ao transporte.
+- **Isolamento dos grupos:**
+  - fonte candidata em grupo histórico é rejeitada na carga, e não apenas
+    filtrada na seleção;
+  - fonte candidata com `grupo_complementar` é rejeitada com mensagem
+    explícita.
+- **Validação estrita do cadastro de candidatas:**
+  - `versao` precisa ser o inteiro 1 (`1.0` era aceito);
+  - os tipos de `family` e `themes` são verificados antes de qualquer
+    operação de conjunto, então valores inválidos geram `ErroDiagnostico` em
+    vez de `TypeError`;
+  - `source_id` e `subthemes` exigem correspondência integral da expressão
+    regular (uma quebra de linha final era aceita).
+
 ### Backlog técnico registrado (não implementado)
 
 - **Fase 1B.2 (cliente HTTP definitivo):**
