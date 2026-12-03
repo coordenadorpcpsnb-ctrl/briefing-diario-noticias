@@ -234,8 +234,11 @@ class TestGrupoAConfiguracao:
         assert all(e.estado == "nao_confirmado" for e in c.endpoints)
         assert all(e.proveniencia in D.PROVENIENCIAS for e in c.endpoints)
         assert all(e.natureza in D.NATUREZAS for e in c.endpoints)
-        # 40 candidatos originais (Fase 1B.1A) + 14 complementares (Fase 1B.1B.1)
-        assert sum(e.grupo_complementar is None for e in c.endpoints) == 40 and len(c.endpoints) == 54
+        # 40 candidatos originais (Fase 1B.1A) + 14 complementares (Fase 1B.1B.1) = 54 historicos
+        historicos = [e for e in c.endpoints if e.source_id in set(c.fontes_cadastradas)]
+        assert sum(e.grupo_complementar is None for e in historicos) == 40 and len(historicos) == 54
+        # + 25 de fontes candidatas (Fase 1B.1B.2B) = 79
+        assert len(c.endpoints) == 79 and sum(e.grupo_ampliacao is not None for e in c.endpoints) == 25
 
     def test_florestais_tem_candidatos(self):
         ids = {e.source_id for e in cfg_real().endpoints}
@@ -247,8 +250,15 @@ class TestGrupoAConfiguracao:
         assert alice[0].natureza == "repositorio_cientifico"
 
     def test_sem_google_news_nem_agregadores(self):
-        hosts = set(cfg_real().hosts_autorizados)
-        assert not any("google" in h or "feeder" in h or "feedspot" in h or "follow.it" in h or "rss.app" in h for h in hosts)
+        c = cfg_real()
+        # Regra historica preservada integralmente sobre os hosts das fontes operacionais.
+        historicos = {e.host for e in c.endpoints if e.source_id in set(c.fontes_cadastradas)}
+        assert len(historicos) == 29
+        assert not any("google" in h or "feeder" in h or "feedspot" in h or "follow.it" in h or "rss.app" in h for h in historicos)
+        # Fase 1B.1B.2B: "deepmind.google" (aprovado individualmente) NAO e o agregador
+        # Google News; nenhum host de agregador e permitido no conjunto total.
+        assert not any(h == "news.google.com" or h.endswith(".news.google.com") or "googlenews" in h or "feeder" in h
+                       or "feedspot" in h or "follow.it" in h or "rss.app" in h for h in c.hosts_autorizados)
 
     def test_configuracao_operacional_intacta(self):
         cfg = carregar_configuracao(RAIZ / "config")

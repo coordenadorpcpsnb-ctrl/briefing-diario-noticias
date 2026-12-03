@@ -21,6 +21,11 @@
 #   (comportamento anterior preservado); complementar_<grupo> consulta somente
 #   os endpoints marcados; "completo" consulta TODOS (originais + complementares).
 #   Um endereco anunciado no HTML NAO e autorizacao de uso.
+# - Endpoints de AMPLIACAO (Fase 1B.1B.2B) pertencem a fontes CANDIDATAS de
+#   config/fontes_candidatas.yaml (nunca operacionais) e tem grupo_ampliacao e
+#   evidencia {origem: busca_documental, titulo, classificacao, data,
+#   limitacoes}. So sao selecionados pelos grupos ampliacao_*; NAO entram em
+#   "completo", que permanece o conjunto historico das fontes operacionais.
 # - natureza (declarada, NAO verificada): feed_jornalistico, pagina_noticias,
 #   pagina_institucional, repositorio_cientifico, documentacao_tecnica,
 #   endpoint_descoberta, natureza_desconhecida. repositorio_cientifico e
@@ -88,6 +93,30 @@ hosts_autorizados:
   - www.wsj.com
   - www.bbc.com
   - feeds.bbci.co.uk
+  # Fontes CANDIDATAS (Fase 1B.1B.2B): 22 hosts aprovados individualmente.
+  # Somente os endpoints declarados abaixo (e o robots.txt) sao consultados.
+  - openai.com
+  - deepmind.google
+  - www.technologyreview.com
+  - www.anthropic.com
+  - www.microsoft.com
+  - www.iufro.org
+  - sif.org.br
+  - www.ipef.br
+  - www.inpe.br
+  - www.fao.org
+  - www.itto.int
+  - worldsteel.org
+  - spglobal.com
+  - www.steelorbis.com
+  - www.abmbrasil.com.br
+  - www.ipea.gov.br
+  - www.epe.gov.br
+  - www.ons.org.br
+  - www.ccee.org.br
+  - portal.inmet.gov.br
+  - community.wmo.int
+  - www.cpc.ncep.noaa.gov
 
 endpoints:
   # ---------------- Florestais obrigatorias ----------------
@@ -587,3 +616,280 @@ endpoints:
     grupo_complementar: complementar_imprensa_nacional
     prioridade: alta
     evidencia: {origem: rel_alternate, run_id: 46893218259, endpoint_origem: "https://www.infomoney.com.br/", data: "2026-12-02"}
+
+  # ---------------- Ampliacao estrategica (Fase 1B.1B.2B; fontes candidatas) ----------------
+
+  - source_id: openai
+    url: "https://openai.com/news/rss.xml"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E2); incluido apenas para diagnostico."
+    restricoes: "Feed corporativo; ordem nao cronologica segundo a busca; termos nao avaliados."
+    grupo_ampliacao: ampliacao_ia
+    evidencia: {origem: busca_documental, titulo: "OpenAI News", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed corporativo; ordem nao cronologica segundo a busca; termos nao avaliados."}
+
+  - source_id: google_deepmind
+    url: "https://deepmind.google/blog/rss.xml"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E2); incluido apenas para diagnostico."
+    restricoes: "Feed corporativo; duplicidade possivel com blog.google; termos nao avaliados."
+    grupo_ampliacao: ampliacao_ia
+    evidencia: {origem: busca_documental, titulo: "Google DeepMind News", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed corporativo; duplicidade possivel com blog.google; termos nao avaliados."}
+
+  - source_id: mit_technology_review
+    url: "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E2); incluido apenas para diagnostico."
+    restricoes: "Item mais recente visto na busca de set/2026; possivel paywall; termos nao avaliados."
+    grupo_ampliacao: ampliacao_ia
+    evidencia: {origem: busca_documental, titulo: "Artificial intelligence", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Item mais recente visto na busca de set/2026; possivel paywall; termos nao avaliados."}
+
+  - source_id: anthropic
+    url: "https://www.anthropic.com/news"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Somente pagina de listagem; sem feed localizado; termos nao avaliados."
+    grupo_ampliacao: ampliacao_ia
+    evidencia: {origem: busca_documental, titulo: "Newsroom \\ Anthropic", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Somente pagina de listagem; sem feed localizado; termos nao avaliados."}
+
+  - source_id: microsoft_research
+    url: "https://www.microsoft.com/en-us/research/blog/"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "URL do feed nao localizada; dominio amplo; termos nao avaliados."
+    grupo_ampliacao: ampliacao_ia
+    evidencia: {origem: busca_documental, titulo: "Microsoft Research Blog - Microsoft Research", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. URL do feed nao localizada; dominio amplo; termos nao avaliados."}
+
+  - source_id: iufro
+    url: "https://www.iufro.org/news/rss/"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E2); incluido apenas para diagnostico."
+    restricoes: "Atualidade incerta (caches de 2024 e 2026); termos nao avaliados."
+    grupo_ampliacao: ampliacao_pesquisa_florestal
+    evidencia: {origem: busca_documental, titulo: "IUFRO: News", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Atualidade incerta (caches de 2024 e 2026); termos nao avaliados."}
+
+  - source_id: sif
+    url: "https://sif.org.br/noticias/"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Feed nao localizado; datas de posts inconsistentes segundo a busca; termos nao avaliados."
+    grupo_ampliacao: ampliacao_pesquisa_florestal
+    evidencia: {origem: busca_documental, titulo: "Notícias", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed nao localizado; datas de posts inconsistentes segundo a busca; termos nao avaliados."}
+
+  - source_id: ipef
+    url: "https://www.ipef.br/publicacoes/ipefnoticias/"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Arquivo historico; nao comprova atualidade; feed nao localizado."
+    grupo_ampliacao: ampliacao_pesquisa_florestal
+    evidencia: {origem: busca_documental, titulo: "IPEF - Instituto de Pesquisas e Estudos Florestais", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Arquivo historico; nao comprova atualidade; feed nao localizado."}
+
+  - source_id: inpe
+    url: "https://www.inpe.br/noticias/?chave=queimadas"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Listagem filtrada (queimadas); pagina sem filtro nao confirmada; feed nao localizado."
+    grupo_ampliacao: ampliacao_pesquisa_florestal
+    evidencia: {origem: busca_documental, titulo: "INPE - Instituto Nacional de Pesquisas Espaciais", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Listagem filtrada (queimadas); pagina sem filtro nao confirmada; feed nao localizado."}
+
+  - source_id: fao
+    url: "https://www.fao.org/feeds/fao-newsroom-rss"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E2); incluido apenas para diagnostico."
+    restricoes: "Feed generalista (todas as noticias da FAO); RSS florestal especifico tem data de 2017 e nao foi cadastrado."
+    grupo_ampliacao: ampliacao_pesquisa_florestal
+    evidencia: {origem: busca_documental, titulo: "FAO Newsroom RSS", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed generalista (todas as noticias da FAO); RSS florestal especifico tem data de 2017 e nao foi cadastrado."}
+
+  - source_id: itto
+    url: "https://www.itto.int/news/"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Feed nao localizado; relatorios em PDF nao sao endpoints desta fase."
+    grupo_ampliacao: ampliacao_pesquisa_florestal
+    evidencia: {origem: busca_documental, titulo: "News", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed nao localizado; relatorios em PDF nao sao endpoints desta fase."}
+
+  - source_id: worldsteel
+    url: "https://worldsteel.org/media/press-releases/2026/"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "URL anual (2026); icone RSS observado sem URL verificada; termos nao avaliados."
+    grupo_ampliacao: ampliacao_aco_carvao
+    evidencia: {origem: busca_documental, titulo: "2026 Press Releases", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. URL anual (2026); icone RSS observado sem URL verificada; termos nao avaliados."}
+
+  - source_id: sp_global_commodity_insights
+    url: "https://spglobal.com/commodityinsights/en/rss-feed/metals"
+    tipo: rss
+    natureza: feed_jornalistico
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E2); incluido apenas para diagnostico."
+    restricoes: "Conteudo comercial; foco possivelmente nao ferroso; termos nao avaliados."
+    grupo_ampliacao: ampliacao_aco_carvao
+    evidencia: {origem: busca_documental, titulo: "Latest Metals Headlines", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Conteudo comercial; foco possivelmente nao ferroso; termos nao avaliados."}
+
+  - source_id: steelorbis
+    url: "https://www.steelorbis.com/other-services/rss.htm"
+    tipo: pagina_html
+    natureza: endpoint_descoberta
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E2); incluido apenas para diagnostico."
+    restricoes: "Pagina de descoberta; URLs dos feeds nao exibidas na busca; oferta de 'RSS news gadget' gratuita a avaliar juridicamente."
+    grupo_ampliacao: ampliacao_aco_carvao
+    evidencia: {origem: busca_documental, titulo: "SteelOrbis RSS Feeds", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Pagina de descoberta; URLs dos feeds nao exibidas na busca; oferta de 'RSS news gadget' gratuita a avaliar juridicamente."}
+
+  - source_id: abm
+    url: "https://www.abmbrasil.com.br/noticias/pagina/3"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Terceira pagina da listagem: NAO comprova atualidade; listagem principal nao confirmada."
+    grupo_ampliacao: ampliacao_aco_carvao
+    evidencia: {origem: busca_documental, titulo: "Notícias", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Terceira pagina da listagem: NAO comprova atualidade; listagem principal nao confirmada."}
+
+  - source_id: conab
+    url: "https://www.gov.br/conab/pt-br"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Pagina inicial, nao listagem de noticias; feed nao localizado."
+    grupo_ampliacao: ampliacao_custos_infraestrutura
+    evidencia: {origem: busca_documental, titulo: "Home — Companhia Nacional de Abastecimento", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Pagina inicial, nao listagem de noticias; feed nao localizado."}
+
+  - source_id: ipea
+    url: "https://www.ipea.gov.br/portal/noticias"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Feed nao localizado; atualidade nao avaliada."
+    grupo_ampliacao: ampliacao_custos_infraestrutura
+    evidencia: {origem: busca_documental, titulo: "Notícias - Ipea", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed nao localizado; atualidade nao avaliada."}
+
+  - source_id: epe
+    url: "https://www.epe.gov.br/pt"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Pagina inicial; feed nao localizado."
+    grupo_ampliacao: ampliacao_custos_infraestrutura
+    evidencia: {origem: busca_documental, titulo: "Empresa de Pesquisa Energética", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Pagina inicial; feed nao localizado."}
+
+  - source_id: ons
+    url: "https://www.ons.org.br/"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Pagina inicial com 'Ultimas Noticias'; feed nao localizado."
+    grupo_ampliacao: ampliacao_custos_infraestrutura
+    evidencia: {origem: busca_documental, titulo: "ONS - Operador Nacional do Sistema Elétrico", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Pagina inicial com 'Ultimas Noticias'; feed nao localizado."}
+
+  - source_id: ccee
+    url: "https://www.ccee.org.br/web/guest/sala-de-imprensa"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Feed nao localizado; releases vistos ate ago/2026."
+    grupo_ampliacao: ampliacao_custos_infraestrutura
+    evidencia: {origem: busca_documental, titulo: "Sala de Imprensa - CCEE", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed nao localizado; releases vistos ate ago/2026."}
+
+  - source_id: antt
+    url: "https://www.gov.br/antt/pt-br/assuntos/ultimas-noticias"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Cache da busca de jun/2026; feed nao localizado."
+    grupo_ampliacao: ampliacao_custos_infraestrutura
+    evidencia: {origem: busca_documental, titulo: "Últimas notícias — Agência Nacional de Transportes Terrestres - ANTT", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Cache da busca de jun/2026; feed nao localizado."}
+
+  - source_id: antaq
+    url: "https://www.gov.br/antaq/pt-br/noticias/2026"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "URL anual (2026); feed nao localizado."
+    grupo_ampliacao: ampliacao_custos_infraestrutura
+    evidencia: {origem: busca_documental, titulo: "2026 — Agência Nacional de Transportes Aquaviários (ANTAQ)", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. URL anual (2026); feed nao localizado."}
+
+  - source_id: inmet
+    url: "https://portal.inmet.gov.br/noticias/results"
+    tipo: pagina_html
+    natureza: pagina_noticias
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Feed nao localizado; datas inconsistentes nos caches."
+    grupo_ampliacao: ampliacao_clima
+    evidencia: {origem: busca_documental, titulo: "Previsão de tempo - Instituto Nacional de Meteorologia - INMET", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Feed nao localizado; datas inconsistentes nos caches."}
+
+  - source_id: wmo
+    url: "https://community.wmo.int/site/knowledge-hub/programmes-and-initiatives/climate-services/wmo-el-ninola-nina-updates"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Pagina institucional periodica; nao e fluxo diario de noticias."
+    grupo_ampliacao: ampliacao_clima
+    evidencia: {origem: busca_documental, titulo: "WMO El Niño/La Niña Updates - WMO Community", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Pagina institucional periodica; nao e fluxo diario de noticias."}
+
+  - source_id: noaa_cpc
+    url: "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/ensodisc.shtml"
+    tipo: pagina_html
+    natureza: pagina_institucional
+    proveniencia: documentacao_oficial_via_busca
+    estado: nao_confirmado
+    justificativa: "Candidato da investigacao documental da Fase 1B.1B.2A (E3); incluido apenas para diagnostico."
+    restricoes: "Publicacao mensal; nao e fluxo diario."
+    grupo_ampliacao: ampliacao_clima
+    evidencia: {origem: busca_documental, titulo: "Climate Prediction Center: ENSO Diagnostic Discussion", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Publicacao mensal; nao e fluxo diario."}

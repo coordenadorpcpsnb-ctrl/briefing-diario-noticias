@@ -147,11 +147,15 @@ def _url(host_caminho: tuple[str, str]) -> str:
 def test_configuracao_complementar_valida():
     c = cfg()
     compl = [e for e in c.endpoints if e.grupo_complementar]
-    assert len(compl) == 14 and len(c.endpoints) == 54
+    historicos = [e for e in c.endpoints if e.source_id in set(c.fontes_cadastradas)]
+    assert len(compl) == 14 and len(historicos) == 54
     for e in compl:
         assert e.estado == "nao_confirmado" and e.prioridade in D.PRIORIDADES
         assert set(e.evidencia) == {"origem", "run_id", "endpoint_origem", "data"}
-    assert len(c.hosts_autorizados) == 29  # nenhum host novo
+    # A Fase 1B.1B.1 nao adicionou hosts: os historicos continuam 29.
+    assert len({e.host for e in historicos}) == 29
+    # Totais apos a Fase 1B.1B.2B (fontes candidatas): 79 endpoints e 51 hosts.
+    assert len(c.endpoints) == 79 and len(c.hosts_autorizados) == 51
 
 
 @pytest.mark.parametrize("grupo", sorted(ESPERADO))
