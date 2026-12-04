@@ -8,6 +8,9 @@
 #   livres. O script revalida o grupo e a allowlist de hosts.
 # - Grupos complementar_* (Fase 1B.1B.1) consultam somente os endpoints
 #   complementares marcados em config/diagnostico_fontes.yaml.
+# - Grupos ampliacao_* (Fase 1B.1B.2B) consultam somente endpoints de fontes
+#   CANDIDATAS (config/fontes_candidatas.yaml), que nao sao operacionais nem
+#   habilitadas; "completo" segue limitado as fontes operacionais historicas.
 # - Actions fixadas por SHA completo verificado no repositorio oficial em
 #   30/11/2026.
 # - Orcamento temporal (Fase 1B.1A.1): job <= 15 min; passo do diagnostico
@@ -36,6 +39,11 @@ on:
           - complementar_florestal
           - complementar_oficial_brasileiro
           - complementar_imprensa_nacional
+          - ampliacao_ia
+          - ampliacao_pesquisa_florestal
+          - ampliacao_aco_carvao
+          - ampliacao_custos_infraestrutura
+          - ampliacao_clima
 
 permissions:
   contents: read

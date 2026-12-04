@@ -218,6 +218,24 @@ ATOM_OK = b"""<?xml version="1.0" encoding="utf-8"?>
 </feed>"""
 
 
+PADROES_AGREGADORES = ("feeder", "feedspot", "follow.it", "rss.app")
+HOSTS_AGREGADORES_HIPOTETICOS = (
+    "news.google.com", "news.google.com.br", "pt.news.google.com", "news.google.co.uk",  # Google News
+    "google.com", "www.google.com.br", "feeds.google.com", "googlenews.example", "blog.google",  # outros "google"
+    "feeder.co", "app.feedspot.com", "follow.it", "rss.app",  # agregadores originalmente proibidos
+)
+
+
+def _violacoes_agregadores(hosts_historicos, hosts_totais) -> list[str]:
+    """Regra contra agregadores (Fase 1B.1B.2B.1). Historicos: regra original
+    integral (qualquer 'google' proibido). Total: somente a excecao individual
+    'deepmind.google' pode conter 'google'; demais padroes sempre proibidos."""
+    violacoes = [h for h in hosts_historicos if "google" in h or any(p in h for p in PADROES_AGREGADORES)]
+    violacoes += [h for h in hosts_totais if "google" in h and h != "deepmind.google"]
+    violacoes += [h for h in hosts_totais if any(p in h for p in PADROES_AGREGADORES)]
+    return sorted(set(violacoes))
+
+
 def celulas_md(linha: str) -> int:
     """Numero de separadores de coluna NAO escapados numa linha de tabela."""
     return len(re.findall(r"(?<!\\)\|", linha))
@@ -234,8 +252,11 @@ class TestGrupoAConfiguracao:
         assert all(e.estado == "nao_confirmado" for e in c.endpoints)
         assert all(e.proveniencia in D.PROVENIENCIAS for e in c.endpoints)
         assert all(e.natureza in D.NATUREZAS for e in c.endpoints)
-        # 40 candidatos originais (Fase 1B.1A) + 14 complementares (Fase 1B.1B.1)
-        assert sum(e.grupo_complementar is None for e in c.endpoints) == 40 and len(c.endpoints) == 54
+        # 40 candidatos originais (Fase 1B.1A) + 14 complementares (Fase 1B.1B.1) = 54 historicos
+        historicos = [e for e in c.endpoints if e.source_id in set(c.fontes_cadastradas)]
+        assert sum(e.grupo_complementar is None for e in historicos) == 40 and len(historicos) == 54
+        # + 25 de fontes candidatas (Fase 1B.1B.2B) = 79
+        assert len(c.endpoints) == 79 and sum(e.grupo_ampliacao is not None for e in c.endpoints) == 25
 
     def test_florestais_tem_candidatos(self):
         ids = {e.source_id for e in cfg_real().endpoints}
@@ -247,8 +268,20 @@ class TestGrupoAConfiguracao:
         assert alice[0].natureza == "repositorio_cientifico"
 
     def test_sem_google_news_nem_agregadores(self):
-        hosts = set(cfg_real().hosts_autorizados)
-        assert not any("google" in h or "feeder" in h or "feedspot" in h or "follow.it" in h or "rss.app" in h for h in hosts)
+        c = cfg_real()
+        # Regra historica preservada integralmente sobre os hosts das fontes operacionais.
+        historicos = {e.host for e in c.endpoints if e.source_id in set(c.fontes_cadastradas)}
+        assert len(historicos) == 29
+        assert not any("google" in h or "feeder" in h or "feedspot" in h or "follow.it" in h or "rss.app" in h for h in historicos)
+        # Conjunto total (Fase 1B.1B.2B.1): "deepmind.google" e uma EXCECAO INDIVIDUAL,
+        # nao uma autorizacao generica de dominios Google.
+        assert _violacoes_agregadores(historicos, c.hosts_autorizados) == []
+        assert {h for h in c.hosts_autorizados if "google" in h} == {"deepmind.google"}
+        # A regra detecta a introducao hipotetica de agregadores (sem alterar a configuracao real).
+        for hipotetico in HOSTS_AGREGADORES_HIPOTETICOS:
+            assert hipotetico not in c.hosts_autorizados
+            assert _violacoes_agregadores(historicos, set(c.hosts_autorizados) | {hipotetico}), hipotetico
+            assert _violacoes_agregadores(historicos | {hipotetico}, c.hosts_autorizados), hipotetico
 
     def test_configuracao_operacional_intacta(self):
         cfg = carregar_configuracao(RAIZ / "config")

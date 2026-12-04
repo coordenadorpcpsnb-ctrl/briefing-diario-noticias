@@ -265,11 +265,15 @@ notícias, **não** gera briefing, **não** publica, **não** habilita fontes e
   - `oficial_brasileiro`;
   - `imprensa_nacional`;
   - `imprensa_internacional`;
-  - `completo`: as 25 fontes de `fontes.yaml`, com **todos** os endpoints
-    (originais e complementares);
+  - `completo`: as 25 fontes de `fontes.yaml`, com os 54 endpoints
+    históricos (originais e complementares). É o conjunto histórico das fontes
+    **operacionais cadastradas**; **não** inclui as fontes candidatas;
   - `complementar_florestal`, `complementar_oficial_brasileiro`,
     `complementar_imprensa_nacional` (Fase 1B.1B.1): consultam **somente** os
-    endpoints marcados com `grupo_complementar` (ver abaixo).
+    endpoints marcados com `grupo_complementar` (ver abaixo);
+  - `ampliacao_ia`, `ampliacao_pesquisa_florestal`, `ampliacao_aco_carvao`,
+    `ampliacao_custos_infraestrutura`, `ampliacao_clima` (Fase 1B.1B.2B):
+    consultam **somente** os endpoints das fontes **candidatas** (ver abaixo).
 
   O workflow não aceita URLs nem comandos livres.
 
@@ -554,6 +558,120 @@ Foram descartados os feeds de comentários (Mais Floresta, Forests News,
 InfoMoney) e de Web Stories (InfoMoney). Um endereço anunciado no HTML
 **não** é autorização de uso, e nenhum candidato está habilitado.
 
+### Fontes candidatas e ampliação estratégica (Fase 1B.1B.2B)
+
+As fontes em investigação ficam num cadastro **isolado**,
+`config/fontes_candidatas.yaml` (`versao: 1`), usado somente pelo
+diagnóstico:
+
+- `config/fontes.yaml` não muda, e o carregador operacional
+  (`src/briefing/configuracao.py`) não conhece candidatas.
+- Uma candidata **não pode** ser habilitada por esse cadastro: campos de
+  habilitação são proibidos e não existe promoção automática.
+- Contrato estrito de cada candidata:
+  - `source_id` único, sem colisão com fontes operacionais;
+  - `family` limitada ao vocabulário existente (`SourceFamily`); quando a
+    correspondência é aproximada, isso fica registrado em `notes`;
+  - `themes` com os 7 temas operacionais;
+  - `subthemes`, que são etiquetas **documentais**;
+  - `nature` (primária, secundária ou institucional), `relevance`,
+    `evidence_class` (E2 ou E3), `legal_status` (J0 a J2);
+  - `confirmation_status: nao_confirmado`;
+  - `evidence` com URL, título, classificação e origem;
+  - `investigation_date` e `notes`.
+- **25 candidatas e 25 endpoints** em 5 grupos de ampliação:
+
+  | Grupo | Endpoints |
+  |---|---:|
+  | `ampliacao_ia` | 5 |
+  | `ampliacao_pesquisa_florestal` | 6 |
+  | `ampliacao_aco_carvao` | 4 |
+  | `ampliacao_custos_infraestrutura` | 7 |
+  | `ampliacao_clima` | 3 |
+
+- **22 hosts novos**, aprovados individualmente. Conab, ANTT e ANTAQ usam o
+  `www.gov.br`, já autorizado. Totais: **79 endpoints e 51 hosts**.
+- Evidência de cada endpoint: `resultado_busca_dominio_oficial`, de
+  02/12/2026. **Não** é inspeção direta, diagnóstico nem autorização.
+- O diagnóstico só requisita as URLs **declaradas** para o grupo e o
+  robots.txt dos seus hosts. Qualquer outra URL é recusada, mesmo num host
+  autorizado.
+- As URLs são únicas em todo o arquivo, independentemente da ordem.
+- Os relatórios registram `origem_cadastral` (`operacional_cadastrada` ou
+  `candidata_em_investigacao`). O campo é opcional na validação, então os
+  relatórios históricos continuam válidos. Nenhum relatório afirma
+  habilitação ou autorização de candidatas.
+- A NVIDIA fica em **backlog jurídico**, sem endpoint nem host.
+
+Correções documentais do relatório da Fase 1B.1B.2A (o relatório original foi
+preservado como evidência histórica):
+
+1. A matriz individual tem **8 candidatos E2 e 18 E3**, não 9 e 17. Sem a
+   NVIDIA, restam 7 E2 e 18 E3.
+2. G1, Valor e O Globo são **três** veículos do Grupo Globo.
+3. Nenhuma fonte está operacionalmente ativa ou habilitada.
+4. As classificações de independência editorial são **preliminares**.
+5. `corporate_primary` já existe em `SourceFamily`. Nenhuma família nova foi
+   criada; o relatório a marcava indevidamente como nova.
+6. Fastmarkets não é descartada por inteiro: notícias públicas, API comercial
+   e indicadores licenciados devem ser investigados separadamente.
+7. BHKP fica no backlog da Fase 4.
+8. NVIDIA fica em backlog jurídico.
+9. A rastreabilidade dos endpoints aprovados foi complementada com título,
+   origem, classificação, data e limitações no YAML.
+10. O inventário de 39 linhas agrupa instituições diferentes em algumas
+    linhas, como "DNIT / Ministério dos Transportes" e "WMO + NOAA CPC". Por
+    isso, linhas, instituições e serviços não coincidem.
+
+Backlog acrescentado nesta fase (não implementado):
+
+- **NVIDIA:** avaliação jurídica antes de qualquer diagnóstico.
+- **Fastmarkets:** separar notícias públicas de produtos licenciados.
+- **AMS e AMIF:** confirmar denominação institucional e domínio oficial.
+- **O Papel / ABTCP:** localizar páginas públicas atuais.
+- **ANDA:** separar notícias de indicadores.
+- **Cobertura ainda insuficiente:** fertilizantes, carvão vegetal e
+  biorredutores.
+- **Listagens a confirmar:** ANEEL, DNIT e Ministério dos Transportes.
+- **ABM:** encontrar a listagem principal, já que o endpoint atual é a
+  página 3.
+- **INPE:** confirmar a página de notícias sem filtro.
+- **IBÁ:** diagnosticar o feed anunciado por `rel=alternate`.
+- **Endpoints anuais:** worldsteel e ANTAQ dependem do ano de 2026.
+- **IA:** buscar mais fontes independentes.
+- **Feeds:** feeds curtos, atualidade, ordenação e datas `-0000`.
+- **Avaliação jurídica:** coleta, armazenamento, processamento por IA e
+  publicação.
+
+#### Reforço de validação (Fase 1B.1B.2B.1)
+
+Correções feitas após a auditoria da PR #4. Nenhum cadastro, host ou endpoint
+foi alterado.
+
+- **Agregadores:** no conjunto total de hosts, `deepmind.google` é uma exceção
+  individual e o único host que pode conter "google". A regra original
+  continua intacta sobre os 29 hosts históricos. O teste também demonstra que
+  a regra detecta hosts hipotéticos como `news.google.com.br`, `google.com`,
+  `feeder.co`, `feedspot`, `follow.it` e `rss.app`.
+- **Guarda de URLs:**
+  - falha segura: antes de `executar()` definir o grupo, nenhuma URL é
+    permitida, nem mesmo robots.txt;
+  - testes permanentes cobrem os 74 endpoints de outros grupos e 31 variantes
+    (normalização, caminhos não declarados, robots.txt, protocolos, portas,
+    parâmetros e credenciais), todas recusadas sem chegar ao transporte.
+- **Isolamento dos grupos:**
+  - fonte candidata em grupo histórico é rejeitada na carga, e não apenas
+    filtrada na seleção;
+  - fonte candidata com `grupo_complementar` é rejeitada com mensagem
+    explícita.
+- **Validação estrita do cadastro de candidatas:**
+  - `versao` precisa ser o inteiro 1 (`1.0` era aceito);
+  - os tipos de `family` e `themes` são verificados antes de qualquer
+    operação de conjunto, então valores inválidos geram `ErroDiagnostico` em
+    vez de `TypeError`;
+  - `source_id` e `subthemes` exigem correspondência integral da expressão
+    regular (uma quebra de linha final era aceita).
+
 ### Backlog técnico registrado (não implementado)
 
 - **Fase 1B.2 (cliente HTTP definitivo):**
@@ -804,7 +922,9 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
 | 1B.1A | Diagnóstico operacional via GitHub Actions | integrada à main (PR #2) |
 | 1B.1A.1 | Segurança e robustez operacional do diagnóstico | integrada à main (PR #2) |
 | 1B.1B | Execução manual dos diagnósticos (4 grupos) | concluída (02/12/2026; nenhuma fonte habilitada) |
-| 1B.1B.1 | Diagnóstico complementar dos endpoints | **etapa atual** (configurado; não executado) |
+| 1B.1B.1 | Diagnóstico complementar dos endpoints | integrada à main (PR #3); executada em 02/12/2026 |
+| 1B.1B.2A | Investigação documental para ampliação | concluída (relatório auditado) |
+| 1B.1B.2B | Cadastro isolado de candidatas e grupos de ampliação | **etapa atual** (configurado; não executado) |
 | 1B.2 | Extração do núcleo de rede para `src/briefing/` | não iniciada |
 | 1B | Coletores RSS e fontes diretas (com proteção SSRF) | não iniciada |
 | 1C | Workflow experimental de coleta | não iniciada |

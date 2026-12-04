@@ -1,0 +1,517 @@
+# Cadastro ISOLADO de fontes CANDIDATAS (Fase 1B.1B.2B) -- somente diagnostico.
+#
+# - NAO e lido pelo carregador operacional (src/briefing/configuracao.py) e
+#   NAO altera config/fontes.yaml. Uma fonte candidata nao pode ser habilitada
+#   para coleta por meio deste arquivo: campos de habilitacao sao proibidos e
+#   nao existe promocao automatica.
+# - Evidencias: resultado de busca restrita ao dominio oficial
+#   (resultado_busca_dominio_oficial) em 02/12/2026 (Fase 1B.1B.2A). NAO e
+#   inspecao direta, diagnostico realizado nem autorizacao juridica.
+# - family usa SOMENTE o vocabulario existente (SourceFamily); correspondencias
+#   aproximadas estao registradas em notes. subthemes sao etiquetas DOCUMENTAIS
+#   (nao alteram a taxonomia operacional). legal_status: J0 nao investigada,
+#   J1 termos localizados, J2 restricoes explicitas. evidence_class: E2 metodo
+#   identificado por busca em dominio oficial; E3 somente pagina institucional.
+# - NVIDIA permanece em backlog juridico e NAO esta cadastrada.
+versao: 1
+
+fontes:
+  - source_id: openai
+    name: "OpenAI"
+    country: US
+    language: en
+    family: corporate_primary
+    themes: ["inteligencia_artificial"]
+    subthemes: ["ia_lancamentos"]
+    nature: primaria
+    relevance: alta
+    evidence_class: E2
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://openai.com/news/rss.xml"
+      title: "OpenAI News"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio openai.com (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Fonte corporativa primaria (autopromocao); nao serve como confirmacao independente. Busca indicou itens fora de ordem cronologica."
+
+  - source_id: google_deepmind
+    name: "Google DeepMind"
+    country: GB
+    language: en
+    family: corporate_primary
+    themes: ["inteligencia_artificial"]
+    subthemes: ["ia_pesquisa", "ia_lancamentos"]
+    nature: primaria
+    relevance: alta
+    evidence_class: E2
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://deepmind.google/blog/rss.xml"
+      title: "Google DeepMind News"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio deepmind.google (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Fonte corporativa primaria do grupo Google; o blog.google republica parte do conteudo (feed duplicado nao cadastrado)."
+
+  - source_id: mit_technology_review
+    name: "MIT Technology Review"
+    country: US
+    language: en
+    family: specialized_press
+    themes: ["inteligencia_artificial"]
+    subthemes: ["ia_analise", "ia_regulacao"]
+    nature: secundaria
+    relevance: alta
+    evidence_class: E2
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+      title: "Artificial intelligence"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio technologyreview.com (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Imprensa especializada; independencia editorial apenas presumida (classificacao preliminar). Possivel paywall parcial."
+
+  - source_id: anthropic
+    name: "Anthropic"
+    country: US
+    language: en
+    family: corporate_primary
+    themes: ["inteligencia_artificial"]
+    subthemes: ["ia_lancamentos", "ia_regulacao"]
+    nature: primaria
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.anthropic.com/news"
+      title: "Newsroom \\ Anthropic"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio anthropic.com (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Fonte corporativa primaria; feed RSS nao localizado (somente pagina)."
+
+  - source_id: microsoft_research
+    name: "Microsoft Research"
+    country: US
+    language: en
+    family: corporate_primary
+    themes: ["inteligencia_artificial"]
+    subthemes: ["ia_pesquisa"]
+    nature: primaria
+    relevance: media
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.microsoft.com/en-us/research/blog/"
+      title: "Microsoft Research Blog - Microsoft Research"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio microsoft.com (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Fonte corporativa primaria; a pagina menciona RSS, mas a URL do feed nao foi localizada. Dominio muito amplo: somente o endpoint declarado e consultado."
+
+  - source_id: iufro
+    name: "International Union of Forest Research Organizations (IUFRO)"
+    country: INT
+    language: en
+    family: scientific_institution
+    themes: ["inovacoes_florestais"]
+    subthemes: ["pesquisa_florestal"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E2
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.iufro.org/news/rss/"
+      title: "IUFRO: News"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio iufro.org (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Rede cientifica internacional; caches da busca com datas conflitantes (2024 e 2026)."
+
+  - source_id: sif
+    name: "Sociedade de Investigações Florestais (SIF)"
+    country: BR
+    language: pt
+    family: scientific_institution
+    themes: ["inovacoes_florestais", "setor_florestal"]
+    subthemes: ["carvao_vegetal", "silvicultura", "restauracao"]
+    nature: institucional
+    relevance: muito_alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://sif.org.br/noticias/"
+      title: "Notícias"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio sif.org.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Mantem o GT Carvao Vegetal Sustentavel; associacao tecnico-cientifica com empresas associadas (familia scientific_institution e a correspondencia mais proxima)."
+
+  - source_id: ipef
+    name: "Instituto de Pesquisas e Estudos Florestais (IPEF)"
+    country: BR
+    language: pt
+    family: scientific_institution
+    themes: ["inovacoes_florestais"]
+    subthemes: ["melhoramento_genetico", "silvicultura"]
+    nature: institucional
+    relevance: muito_alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.ipef.br/publicacoes/ipefnoticias/"
+      title: "IPEF - Instituto de Pesquisas e Estudos Florestais"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio ipef.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Pagina e o arquivo do boletim IPEF Noticias (ultima edicao em 2021); o sucessor IPEF Acontece e quinzenal e por e-mail."
+
+  - source_id: inpe
+    name: "Instituto Nacional de Pesquisas Espaciais (INPE)"
+    country: BR
+    language: pt
+    family: scientific_institution
+    themes: ["inovacoes_florestais", "setor_florestal"]
+    subthemes: ["queimadas", "desmatamento", "sensoriamento"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.inpe.br/noticias/?chave=queimadas"
+      title: "INPE - Instituto Nacional de Pesquisas Espaciais"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio inpe.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Orgao governamental de pesquisa; familia scientific_institution por aproximacao. Endpoint e a listagem filtrada por 'queimadas'."
+
+  - source_id: fao
+    name: "Food and Agriculture Organization of the United Nations (FAO)"
+    country: INT
+    language: en
+    family: government
+    themes: ["setor_florestal"]
+    subthemes: ["mercado_madeira_global"]
+    nature: institucional
+    relevance: media
+    evidence_class: E2
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.fao.org/feeds/fao-newsroom-rss"
+      title: "FAO Newsroom RSS"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio fao.org (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Organizacao intergovernamental; sem familia exata no vocabulario (government por aproximacao). Feed GENERALISTA da FAO, nao exclusivamente florestal."
+
+  - source_id: itto
+    name: "International Tropical Timber Organization (ITTO)"
+    country: INT
+    language: en
+    family: government
+    themes: ["setor_florestal"]
+    subthemes: ["madeira_tropical", "mercado_madeira_global"]
+    nature: institucional
+    relevance: media
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.itto.int/news/"
+      title: "News"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio itto.int (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Organizacao intergovernamental (government por aproximacao); publica relatorios quinzenais de mercado em PDF."
+
+  - source_id: worldsteel
+    name: "World Steel Association (worldsteel)"
+    country: INT
+    language: en
+    family: industry_association
+    themes: ["mercado_aco"]
+    subthemes: ["producao_aco_global"]
+    nature: institucional
+    relevance: muito_alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://worldsteel.org/media/press-releases/2026/"
+      title: "2026 Press Releases"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio worldsteel.org (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Publica a producao mundial mensal de aco. Endpoint DEPENDENTE DO ANO de 2026."
+
+  - source_id: sp_global_commodity_insights
+    name: "S&P Global Commodity Insights"
+    country: US
+    language: en
+    family: specialized_press
+    themes: ["mercado_aco", "mercados_financeiros"]
+    subthemes: ["precos_metais"]
+    nature: secundaria
+    relevance: media
+    evidence_class: E2
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://spglobal.com/commodityinsights/en/rss-feed/metals"
+      title: "Latest Metals Headlines"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio spglobal.com (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Conteudo comercial; feed de metais dominado por nao ferrosos segundo a busca. Precos e analises licenciados nao fazem parte desta fase."
+
+  - source_id: steelorbis
+    name: "SteelOrbis"
+    country: TR
+    language: en
+    family: specialized_press
+    themes: ["mercado_aco"]
+    subthemes: ["comercio_aco"]
+    nature: secundaria
+    relevance: alta
+    evidence_class: E2
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.steelorbis.com/other-services/rss.htm"
+      title: "SteelOrbis RSS Feeds"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio steelorbis.com (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Endpoint e a PAGINA DOCUMENTAL de descoberta de feeds (tipo HTML existente); nenhum feed descoberto sera seguido automaticamente."
+
+  - source_id: abm
+    name: "Associação Brasileira de Metalurgia, Materiais e Mineração (ABM)"
+    country: BR
+    language: pt
+    family: scientific_institution
+    themes: ["mercado_aco", "setor_florestal"]
+    subthemes: ["carvao_vegetal", "descarbonizacao"]
+    nature: institucional
+    relevance: muito_alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.abmbrasil.com.br/noticias/pagina/3"
+      title: "Notícias"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio abmbrasil.com.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Associacao tecnico-cientifica (scientific_institution por aproximacao). Endpoint e a TERCEIRA PAGINA da listagem."
+
+  - source_id: conab
+    name: "Companhia Nacional de Abastecimento (Conab)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["economia"]
+    subthemes: ["fertilizantes", "logistica_agro"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.gov.br/conab/pt-br"
+      title: "Home — Companhia Nacional de Abastecimento"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio gov.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Endpoint e a pagina inicial no gov.br (host ja autorizado); RSS citado no portal antigo sem URL atual."
+
+  - source_id: ipea
+    name: "Instituto de Pesquisa Econômica Aplicada (Ipea)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["economia"]
+    subthemes: ["conjuntura"]
+    nature: institucional
+    relevance: media
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.ipea.gov.br/portal/noticias"
+      title: "Notícias - Ipea"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio ipea.gov.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Instituto de pesquisa do governo federal."
+
+  - source_id: epe
+    name: "Empresa de Pesquisa Energética (EPE)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["economia"]
+    subthemes: ["energia_planejamento"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.epe.gov.br/pt"
+      title: "Empresa de Pesquisa Energética"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio epe.gov.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Endpoint e a pagina inicial com noticias."
+
+  - source_id: ons
+    name: "Operador Nacional do Sistema Elétrico (ONS)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["economia"]
+    subthemes: ["energia_operacao"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.ons.org.br/"
+      title: "ONS - Operador Nacional do Sistema Elétrico"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio ons.org.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Operador setorial de direito privado sem familia exata (government por aproximacao)."
+
+  - source_id: ccee
+    name: "Câmara de Comercialização de Energia Elétrica (CCEE)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["economia", "mercados_financeiros"]
+    subthemes: ["energia_precos"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.ccee.org.br/web/guest/sala-de-imprensa"
+      title: "Sala de Imprensa - CCEE"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio ccee.org.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Entidade setorial de direito privado (government por aproximacao). PLD em dados abertos e indicador (Fase 4), fora desta fase."
+
+  - source_id: antt
+    name: "Agência Nacional de Transportes Terrestres (ANTT)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["economia", "setor_florestal"]
+    subthemes: ["logistica_rodoviaria", "fretes"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.gov.br/antt/pt-br/assuntos/ultimas-noticias"
+      title: "Últimas notícias — Agência Nacional de Transportes Terrestres - ANTT"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio gov.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Host www.gov.br ja autorizado."
+
+  - source_id: antaq
+    name: "Agência Nacional de Transportes Aquaviários (ANTAQ)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["economia"]
+    subthemes: ["logistica_portuaria"]
+    nature: institucional
+    relevance: media
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.gov.br/antaq/pt-br/noticias/2026"
+      title: "2026 — Agência Nacional de Transportes Aquaviários (ANTAQ)"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio gov.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Host www.gov.br ja autorizado. Endpoint DEPENDENTE DO ANO de 2026."
+
+  - source_id: inmet
+    name: "Instituto Nacional de Meteorologia (INMET)"
+    country: BR
+    language: pt
+    family: government
+    themes: ["setor_florestal", "inovacoes_florestais"]
+    subthemes: ["clima_alertas", "clima_enso"]
+    nature: institucional
+    relevance: muito_alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://portal.inmet.gov.br/noticias/results"
+      title: "Previsão de tempo - Instituto Nacional de Meteorologia - INMET"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio inmet.gov.br (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Alertas CAP ficam fora desta fase (backlog tecnico)."
+
+  - source_id: wmo
+    name: "World Meteorological Organization (WMO)"
+    country: INT
+    language: en
+    family: government
+    themes: ["setor_florestal", "economia"]
+    subthemes: ["clima_enso"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://community.wmo.int/site/knowledge-hub/programmes-and-initiatives/climate-services/wmo-el-ninola-nina-updates"
+      title: "WMO El Niño/La Niña Updates - WMO Community"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio wmo.int (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Organizacao intergovernamental (government por aproximacao). Publicacao PERIODICA (trimestral, com atualizacoes especiais)."
+
+  - source_id: noaa_cpc
+    name: "NOAA Climate Prediction Center"
+    country: US
+    language: en
+    family: government
+    themes: ["setor_florestal"]
+    subthemes: ["clima_enso"]
+    nature: institucional
+    relevance: alta
+    evidence_class: E3
+    legal_status: J0
+    confirmation_status: nao_confirmado
+    evidence:
+      url: "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/ensodisc.shtml"
+      title: "Climate Prediction Center: ENSO Diagnostic Discussion"
+      classification: resultado_busca_dominio_oficial
+      origin: "WebSearch restrito ao dominio noaa.gov (Fase 1B.1B.2A)"
+    investigation_date: "2026-12-02"
+    notes: "Discussao diagnostica MENSAL sobre ENSO; notificacao oficial somente por e-mail."

@@ -72,7 +72,16 @@ GRUPOS_ORIGINAIS = ("florestal", "oficial_brasileiro", "imprensa_nacional", "imp
 # (campo grupo_complementar), nao fontes inteiras; cada um corresponde a um
 # grupo original (complementar_<original>).
 GRUPOS_COMPLEMENTARES = ("complementar_florestal", "complementar_oficial_brasileiro", "complementar_imprensa_nacional")
-GRUPOS_VALIDOS = GRUPOS_ORIGINAIS + ("completo",) + GRUPOS_COMPLEMENTARES
+# Grupos de ampliacao (Fase 1B.1B.2B): somente endpoints de FONTES CANDIDATAS
+# (config/fontes_candidatas.yaml), marcados com grupo_ampliacao. Nao entram em
+# "completo", que permanece o conjunto historico das fontes operacionais.
+GRUPOS_AMPLIACAO = ("ampliacao_ia", "ampliacao_pesquisa_florestal", "ampliacao_aco_carvao",
+                    "ampliacao_custos_infraestrutura", "ampliacao_clima")
+GRUPOS_VALIDOS = GRUPOS_ORIGINAIS + ("completo",) + GRUPOS_COMPLEMENTARES + GRUPOS_AMPLIACAO
+CANDIDATAS_PADRAO = RAIZ / "config" / "fontes_candidatas.yaml"
+ORIGEM_OPERACIONAL = "operacional_cadastrada"
+ORIGEM_CANDIDATA = "candidata_em_investigacao"
+ORIGENS_CADASTRAIS = (ORIGEM_OPERACIONAL, ORIGEM_CANDIDATA)
 PRIORIDADES = ("alta", "media", "baixa")
 ORIGENS_EVIDENCIA = ("rel_alternate", "redirecionamento", "busca_documental")
 TIPOS_ENDPOINT = ("pagina_html", "rss", "atom", "feed_desconhecido")
@@ -1328,6 +1337,8 @@ class EndpointCandidato:
     grupo_complementar: str | None = None
     evidencia: Mapping[str, Any] | None = None
     prioridade: str | None = None
+    # Somente endpoints de fontes candidatas (Fase 1B.1B.2B).
+    grupo_ampliacao: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1339,17 +1350,178 @@ class ConfigDiagnostico:
     grupo_padrao: str
     endpoints: tuple[EndpointCandidato, ...]
     fontes_cadastradas: tuple[str, ...]
+    # Fontes candidatas (Fase 1B.1B.2B): somente diagnostico; nunca operacionais.
+    fontes_candidatas: tuple[str, ...] = ()
 
 
-def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]) -> ConfigDiagnostico:
+# --------------------------------------------------------------------------
+# Cadastro ISOLADO de fontes candidatas (Fase 1B.1B.2B)
+# --------------------------------------------------------------------------
+
+CAMPOS_CANDIDATA = ("source_id", "name", "country", "language", "family", "themes", "subthemes", "nature",
+                    "relevance", "evidence_class", "legal_status", "confirmation_status", "evidence",
+                    "investigation_date", "notes")
+CAMPOS_HABILITACAO_PROIBIDOS = ("enabled", "mandatory", "mandatory_themes", "collection_methods", "rss_url",
+                                "listing_url", "access_status", "terms_status", "registration_status", "habilitada")
+NATUREZAS_FONTE = ("primaria", "secundaria", "institucional")
+RELEVANCIAS = ("muito_alta", "alta", "media", "baixa")
+CLASSES_EVIDENCIA_DOC = ("E2", "E3")
+SITUACOES_JURIDICAS = ("J0", "J1", "J2")
+CLASSIFICACOES_EVIDENCIA = ("pagina_oficial_inspecionada", "documentacao_oficial_inspecionada",
+                            "resultado_busca_dominio_oficial", "referencia_documental_secundaria")
+_ID_FONTE_RE = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
+_ETIQUETA_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
+
+
+@dataclass(frozen=True)
+class FonteCandidata:
+    """Fonte em INVESTIGACAO. Sem nenhum campo de habilitacao: nao pode ser
+    coletada operacionalmente nem promovida a partir deste cadastro."""
+
+    source_id: str
+    name: str
+    country: str
+    language: str | None
+    family: str
+    themes: tuple[str, ...]
+    subthemes: tuple[str, ...]
+    nature: str
+    relevance: str
+    evidence_class: str
+    legal_status: str
+    confirmation_status: str
+    evidence: Mapping[str, Any]
+    investigation_date: str
+    notes: str
+
+
+def _data_iso_valida(valor: Any) -> bool:
+    if not isinstance(valor, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor):
+        return False
+    try:
+        datetime.strptime(valor, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return True
+
+
+def _url_documental_valida(url: Any) -> bool:
+    if not isinstance(url, str) or not url or any(ch.isspace() or ord(ch) < 32 for ch in url):
+        return False
+    try:
+        p = urlsplit(url)
+        p.port
+    except ValueError:
+        return False
+    return p.scheme == "https" and bool(p.hostname) and p.username is None and p.password is None and "@" not in p.netloc
+
+
+def carregar_fontes_candidatas(caminho: Path, fontes_operacionais: Iterable[str],
+                               temas_validos: Iterable[str]) -> dict[str, FonteCandidata]:
+    """Carrega e valida o cadastro de candidatas (contrato estrito, versao 1).
+
+    Rejeita YAML inseguro e chaves duplicadas (carregador estrito do projeto),
+    ids duplicados ou que colidam com fontes operacionais, campos desconhecidos
+    ou de habilitacao operacional, enums invalidos e evidencia ausente. Nao ha
+    fallback silencioso: qualquer erro interrompe com ErroDiagnostico.
+    """
     from briefing.configuracao import ErroConfiguracao, carregar_yaml
+    from briefing.models import SourceFamily
+
+    try:
+        dados = carregar_yaml(caminho)
+    except ErroConfiguracao as exc:
+        raise ErroDiagnostico(str(exc)) from None
+
+    def erro(campo: str, motivo: str) -> ErroDiagnostico:
+        return ErroDiagnostico(f"{Path(caminho).name}: {campo}: {motivo}")
+
+    if not isinstance(dados, dict) or set(dados) != {"versao", "fontes"}:
+        raise erro("<raiz>", "chaves esperadas ['fontes', 'versao']")
+    # Inteiro genuino: rejeita 1.0, booleanos, textos e nulos.
+    if type(dados["versao"]) is not int or dados["versao"] != 1:
+        raise erro("versao", "somente o inteiro 1")
+    if not isinstance(dados["fontes"], list) or not dados["fontes"]:
+        raise erro("fontes", "lista nao vazia esperada")
+    operacionais = set(fontes_operacionais)
+    temas = set(temas_validos)
+    familias = {f.value for f in SourceFamily}
+    resultado: dict[str, FonteCandidata] = {}
+    for i, f in enumerate(dados["fontes"]):
+        c = f"fontes[{i}]"
+        if not isinstance(f, dict):
+            raise erro(c, "mapeamento esperado")
+        proibidos = sorted(set(f) & set(CAMPOS_HABILITACAO_PROIBIDOS))
+        if proibidos:
+            raise erro(c, f"campo de habilitacao operacional proibido: {proibidos}")
+        if set(f) != set(CAMPOS_CANDIDATA):
+            raise erro(c, f"campos esperados {sorted(CAMPOS_CANDIDATA)}")
+        sid = f["source_id"]
+        if not isinstance(sid, str) or not _ID_FONTE_RE.fullmatch(sid):
+            raise erro(c, "source_id vazio ou invalido")
+        if sid in resultado:
+            raise erro(c, f"source_id duplicado {sid!r}")
+        if sid in operacionais:
+            raise erro(c, f"source_id colide com fonte operacional {sid!r}")
+        for k in ("name", "notes"):
+            if not isinstance(f[k], str) or not f[k].strip() or len(f[k]) > 600:
+                raise erro(c, f"{k}: texto nao vazio de ate 600 caracteres")
+        if not isinstance(f["country"], str) or not re.fullmatch(r"[A-Z]{2}|INT", f["country"]):
+            raise erro(c, "country: codigo ISO de 2 letras ou INT")
+        if f["language"] is not None and (not isinstance(f["language"], str) or not re.fullmatch(r"[a-z]{2}", f["language"])):
+            raise erro(c, "language: codigo de 2 letras ou nulo")
+        if not isinstance(f["family"], str) or f["family"] not in familias:
+            raise erro(c, f"family nao reconhecida {f['family']!r}")
+        # Tipos verificados ANTES de set(): elementos nao textuais nao geram TypeError.
+        if not isinstance(f["themes"], list) or not f["themes"] or not all(isinstance(t, str) for t in f["themes"]) \
+                or len(set(f["themes"])) != len(f["themes"]):
+            raise erro(c, "themes: lista nao vazia de textos, sem duplicados")
+        desconhecidos = sorted(set(f["themes"]) - temas)
+        if desconhecidos:
+            raise erro(c, f"tema inexistente {desconhecidos}")
+        if not isinstance(f["subthemes"], list) or not all(isinstance(t, str) and _ETIQUETA_RE.fullmatch(t) for t in f["subthemes"]) \
+                or len(set(f["subthemes"])) != len(f["subthemes"]):
+            raise erro(c, "subthemes: lista de etiquetas documentais validas")
+        for k, validos in (("nature", NATUREZAS_FONTE), ("relevance", RELEVANCIAS),
+                           ("evidence_class", CLASSES_EVIDENCIA_DOC), ("legal_status", SITUACOES_JURIDICAS)):
+            if f[k] not in validos:
+                raise erro(c, f"{k} invalido {f[k]!r}")
+        if f["confirmation_status"] != "nao_confirmado":
+            raise erro(c, "confirmation_status deve ser 'nao_confirmado'")
+        ev = f["evidence"]
+        if not isinstance(ev, dict) or set(ev) != {"url", "title", "classification", "origin"}:
+            raise erro(c, "evidence obrigatoria com url, title, classification e origin")
+        if not _url_documental_valida(ev["url"]):
+            raise erro(c, "evidence.url invalida ou com credenciais")
+        if ev["classification"] not in CLASSIFICACOES_EVIDENCIA:
+            raise erro(c, f"evidence.classification invalida {ev['classification']!r}")
+        for k in ("title", "origin"):
+            if not isinstance(ev[k], str) or not ev[k].strip():
+                raise erro(c, f"evidence.{k} obrigatorio")
+        if not _data_iso_valida(f["investigation_date"]):
+            raise erro(c, "investigation_date deve ser AAAA-MM-DD valida")
+        resultado[sid] = FonteCandidata(**{**f, "themes": tuple(f["themes"]), "subthemes": tuple(f["subthemes"])})
+    return resultado
+
+
+def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str],
+                                caminho_candidatas: Path = CANDIDATAS_PADRAO) -> ConfigDiagnostico:
+    from briefing.configuracao import ErroConfiguracao, carregar_configuracao, carregar_yaml
 
     try:
         dados = carregar_yaml(caminho)
     except ErroConfiguracao as exc:
         raise ErroDiagnostico(str(exc)) from None
     fontes = tuple(fontes_cadastradas)
-    conhecidas = set(fontes)
+    try:
+        temas_validos = tuple(carregar_configuracao(Path(caminho_candidatas).parent).temas)
+    except ErroConfiguracao as exc:
+        raise ErroDiagnostico(str(exc)) from None
+    candidatas = carregar_fontes_candidatas(caminho_candidatas, fontes, temas_validos)
+    operacionais = set(fontes)
+    # Resolucao de endpoints: operacionais + candidatas (regras especificas abaixo).
+    # Grupos historicos: EXCLUSIVAMENTE fontes operacionais.
+    conhecidas = operacionais | set(candidatas)
 
     def erro(campo: str, motivo: str) -> ErroDiagnostico:
         return ErroDiagnostico(f"{caminho.name}: {campo}: {motivo}")
@@ -1385,9 +1557,14 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
         raise erro("grupos", f"grupos esperados: {sorted(GRUPOS_ORIGINAIS)}")
     grupos: dict[str, tuple[str, ...]] = {}
     for nome, membros in grupos_raw.items():
+        if isinstance(membros, list) and not all(isinstance(m, str) for m in membros):
+            raise erro(f"grupos.{nome}", "membros devem ser identificadores textuais")
         if not isinstance(membros, list) or not membros or len(set(membros)) != len(membros):
             raise erro(f"grupos.{nome}", "lista nao vazia e sem duplicados")
-        desconhecidas = sorted(set(membros) - conhecidas)
+        candidatas_no_grupo = sorted(set(membros) & set(candidatas))
+        if candidatas_no_grupo:
+            raise erro(f"grupos.{nome}", f"fonte candidata nao pode integrar grupo historico: {candidatas_no_grupo}")
+        desconhecidas = sorted(set(membros) - operacionais)
         if desconhecidas:
             raise erro(f"grupos.{nome}", f"fontes desconhecidas: {desconhecidas}")
         grupos[nome] = tuple(membros)
@@ -1402,10 +1579,15 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
         raise erro("endpoints", "lista nao vazia esperada")
     campos = {"source_id", "url", "tipo", "natureza", "proveniencia", "estado", "justificativa", "restricoes"}
     campos_complementares = {"grupo_complementar", "evidencia", "prioridade"}
+    campos_ampliacao = {"grupo_ampliacao", "evidencia"}
     for i, e in enumerate(dados["endpoints"]):
         c = f"endpoints[{i}]"
-        if not isinstance(e, dict) or set(e) not in (campos, campos | campos_complementares):
-            raise erro(c, f"campos esperados {sorted(campos)} (complementares: + {sorted(campos_complementares)})")
+        if isinstance(e, dict) and "grupo_complementar" in e and isinstance(e.get("source_id"), str) \
+                and e["source_id"] in candidatas:
+            raise erro(c, "fonte candidata nao pode pertencer a grupo complementar")
+        if not isinstance(e, dict) or set(e) not in (campos, campos | campos_complementares, campos | campos_ampliacao):
+            raise erro(c, f"campos esperados {sorted(campos)} (complementares: + {sorted(campos_complementares)}; "
+                          f"ampliacao: + {sorted(campos_ampliacao)})")
         if e["source_id"] not in conhecidas:
             raise erro(c, f"fonte desconhecida {e['source_id']!r}")
         if e["tipo"] not in TIPOS_ENDPOINT:
@@ -1430,6 +1612,12 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
         chave = (e["source_id"], e["url"])
         if chave in vistos:
             raise erro(c, "endpoint duplicado")
+        if e["source_id"] in candidatas:
+            if "grupo_ampliacao" not in e:
+                raise erro(c, "endpoint de fonte candidata exige grupo_ampliacao")
+            _validar_ampliacao(e, erro, c)
+        elif "grupo_ampliacao" in e:
+            raise erro(c, "grupo_ampliacao somente para fontes candidatas")
         if "grupo_complementar" in e:
             _validar_complementar(e, grupos, endpoints, erro, c)
         vistos.add(chave)
@@ -1438,12 +1626,49 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
     sobrando = sorted(set(hosts) - hosts_usados)
     if sobrando:
         raise erro("hosts_autorizados", f"hosts sem endpoint associado: {sobrando}")
+    # Unicidade GLOBAL das URLs, independentemente da ordem no YAML.
+    contagem_urls: dict[str, int] = {}
+    for e in endpoints:
+        contagem_urls[e.url] = contagem_urls.get(e.url, 0) + 1
+    repetidas = sorted(u for u, n in contagem_urls.items() if n > 1)
+    if repetidas:
+        raise erro("endpoints", f"URL duplicada entre endpoints: {len(repetidas)} ocorrencia(s)")
     for nome in GRUPOS_COMPLEMENTARES:
         membros = tuple(dict.fromkeys(e.source_id for e in endpoints if e.grupo_complementar == nome))
         if not membros:
             raise erro("endpoints", f"grupo complementar {nome} sem endpoints")
         grupos[nome] = membros
-    return ConfigDiagnostico(limites, ua, tuple(hosts), grupos, dados["grupo_padrao"], tuple(endpoints), fontes)
+    for nome in GRUPOS_AMPLIACAO:
+        membros = tuple(dict.fromkeys(e.source_id for e in endpoints if e.grupo_ampliacao == nome))
+        if not membros:
+            raise erro("endpoints", f"grupo de ampliacao {nome} sem endpoints")
+        grupos[nome] = membros
+    sem_endpoint = sorted(set(candidatas) - {e.source_id for e in endpoints})
+    if sem_endpoint:
+        raise erro("endpoints", f"fontes candidatas sem endpoint associado: {sem_endpoint}")
+    return ConfigDiagnostico(limites, ua, tuple(hosts), grupos, dados["grupo_padrao"], tuple(endpoints), fontes,
+                             tuple(candidatas))
+
+
+def _validar_ampliacao(e: Mapping[str, Any], erro: Callable[[str, str], ErroDiagnostico], c: str) -> None:
+    """Endpoint de fonte candidata (Fase 1B.1B.2B): grupo de ampliacao e
+    evidencia documental obrigatoria (busca em dominio oficial; sem run)."""
+    if e["grupo_ampliacao"] not in GRUPOS_AMPLIACAO:
+        raise erro(c, f"grupo_ampliacao invalido {e['grupo_ampliacao']!r}")
+    if e["proveniencia"] != "documentacao_oficial_via_busca":
+        raise erro(c, "endpoint de ampliacao exige proveniencia documentacao_oficial_via_busca")
+    ev = e["evidencia"]
+    if not isinstance(ev, dict) or set(ev) != {"origem", "titulo", "classificacao", "data", "limitacoes"}:
+        raise erro(c, "evidencia de ampliacao deve ter origem, titulo, classificacao, data e limitacoes")
+    if ev["origem"] != "busca_documental":
+        raise erro(c, "evidencia.origem de ampliacao deve ser busca_documental")
+    if ev["classificacao"] != "resultado_busca_dominio_oficial":
+        raise erro(c, "evidencia.classificacao deve ser resultado_busca_dominio_oficial")
+    if not _data_iso_valida(ev["data"]):
+        raise erro(c, "evidencia.data deve ser AAAA-MM-DD valida")
+    for k in ("titulo", "limitacoes"):
+        if not isinstance(ev[k], str) or not ev[k].strip():
+            raise erro(c, f"evidencia.{k} obrigatorio")
 
 
 _DATA_ISO_EVIDENCIA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -1497,11 +1722,16 @@ def endpoints_do_grupo(config: ConfigDiagnostico, grupo: str) -> list[EndpointCa
     if grupo not in GRUPOS_VALIDOS:
         raise ErroDiagnostico(f"grupo invalido; validos: {list(GRUPOS_VALIDOS)}")
     if grupo == "completo":
-        return list(config.endpoints)
+        # Conjunto HISTORICO: somente endpoints de fontes operacionais cadastradas.
+        operacionais = set(config.fontes_cadastradas)
+        return [e for e in config.endpoints if e.source_id in operacionais]
     if grupo in GRUPOS_COMPLEMENTARES:
         return [e for e in config.endpoints if e.grupo_complementar == grupo]
+    if grupo in GRUPOS_AMPLIACAO:
+        return [e for e in config.endpoints if e.grupo_ampliacao == grupo]
     fontes = set(config.grupos[grupo])
-    return [e for e in config.endpoints if e.grupo_complementar is None and e.source_id in fontes]
+    return [e for e in config.endpoints
+            if e.grupo_complementar is None and e.grupo_ampliacao is None and e.source_id in fontes]
 
 
 # --------------------------------------------------------------------------
@@ -1639,6 +1869,9 @@ class Diagnostico:
         self.tentativas = 0
         self.sequencia = 0
         self._meta: dict[str, Any] = {}
+        # Falha segura: antes de executar() definir o conjunto do grupo, NENHUMA
+        # URL e permitida (inclusive robots.txt).
+        self._urls_permitidas: frozenset[str] = frozenset()
 
     # ----------------------------------------------------------------- base
     @staticmethod
@@ -1657,6 +1890,8 @@ class Diagnostico:
 
     # ------------------------------------------------------------- requisicao
     def _requisitar(self, url: str) -> dict[str, Any]:
+        if url not in self._urls_permitidas:
+            raise ErroSeguranca("URL nao declarada para este grupo")
         inicio = time.monotonic()
         self.tentativas += 1
         registro: dict[str, Any] = {"consultado_em": _horarios(self.agora())}
@@ -1869,11 +2104,17 @@ class Diagnostico:
             raise ErroDiagnostico(f"grupo invalido; validos: {list(GRUPOS_VALIDOS)}")
         fontes = self.config.grupos[grupo]
         por_fonte: dict[str, list[EndpointCandidato]] = {}
-        for e in endpoints_do_grupo(self.config, grupo):
+        selecionados = endpoints_do_grupo(self.config, grupo)
+        for e in selecionados:
             por_fonte.setdefault(e.source_id, []).append(e)
+        # Somente URLs DECLARADAS (e o robots.txt dos seus hosts) podem ser requisitadas.
+        self._urls_permitidas = frozenset({e.url for e in selecionados} | {f"https://{e.host}/robots.txt" for e in selecionados})
+        candidatas = set(self.config.fontes_candidatas)
         resultados = []
         for sid in fontes:
-            r: dict[str, Any] = {"source_id": sid, "endpoints": [self._nao_consultado(e, "pendente") for e in por_fonte.get(sid, [])]}
+            r: dict[str, Any] = {"source_id": sid,
+                                 "origem_cadastral": ORIGEM_CANDIDATA if sid in candidatas else ORIGEM_OPERACIONAL,
+                                 "endpoints": [self._nao_consultado(e, "pendente") for e in por_fonte.get(sid, [])]}
             if not por_fonte.get(sid):
                 r["classe"] = Classe.NAO_CONSULTADO.value
                 r["motivo"] = "sem_endpoint_candidato"
@@ -1993,6 +2234,10 @@ def validar_relatorio(rel: Mapping[str, Any]) -> None:
     if set(c) != _CHAVES_CONTAGENS or not all(isinstance(v, int) and v >= 0 for v in c.values()):
         raise ErroDiagnostico("relatorio: contagens incompletas ou invalidas")
     res = rel["resultados"]
+    for r in res:
+        # Campo opcional (Fase 1B.1B.2B): relatorios historicos nao o possuem.
+        if "origem_cadastral" in r and r["origem_cadastral"] not in ORIGENS_CADASTRAIS:
+            raise ErroDiagnostico("relatorio: origem_cadastral invalida")
     eps = [e for r in res for e in r["endpoints"]]
     esperado = calcular_contagens(res, c["requisicoes_realizadas"], c["tentativas_de_requisicao"])
     for k, v in esperado.items():
@@ -2048,6 +2293,11 @@ def gerar_markdown(rel: Mapping[str, Any]) -> str:
         f"- Repositorio: {m(rel['repository'])} \\| commit: {m(rel['commit_sha'])}",
         f"- Inicio: {m(rel['started_at']['utc'])} UTC \\| ultima atualizacao: {m(ex['atualizado_em']['utc'])} UTC",
         f"- Ambiente: {m(json.dumps(rel['ambiente'], sort_keys=True))}",
+    ]
+    n_candidatas = sum(1 for r in rel["resultados"] if r.get("origem_cadastral") == ORIGEM_CANDIDATA)
+    if n_candidatas:
+        linhas.append(f"- Fontes candidatas em investigacao (NAO habilitadas, sem autorizacao de uso): {n_candidatas}")
+    linhas += [
         "",
         "## Contagens (categorias podem se sobrepor)",
         "",
