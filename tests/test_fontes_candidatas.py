@@ -250,6 +250,10 @@ def test_url_duplicada_rejeitada_em_qualquer_ordem(tmp_path, inverter):
     cand = next(x for x in d["endpoints"] if x["source_id"] == "ipea")
     hist = next(x for x in d["endpoints"] if x["source_id"] == "ministerio_fazenda" and "RSS" in x["url"])
     cand["url"] = hist["url"]  # mesmo host (www.gov.br), fontes diferentes
+    # Fase 1B.1B.2E: os endpoints complementares do Ipea tambem usam www.ipea.gov.br
+    # e citam a URL original como origem; saem do cenario para o host ficar sem uso.
+    d["endpoints"] = [x for x in d["endpoints"]
+                      if not (x["source_id"] == "ipea" and x.get("grupo_ampliacao") == "ampliacao_complementar")]
     if inverter:
         d["endpoints"].remove(cand)
         d["endpoints"].insert(0, cand)
@@ -274,7 +278,7 @@ def test_url_duplicada_entre_candidatas_rejeitada(tmp_path, inverter):
 # ------------------------------------------------------------ grupos e contagens
 def test_contagens_globais_e_historicas():
     c = cfg()
-    assert len(c.endpoints) == 79 and len(c.hosts_autorizados) == 51
+    assert len(c.endpoints) == 87 and len(c.hosts_autorizados) == 51  # 54 + 25 + 8 (Fase 1B.1B.2E)
     assert NOVOS_HOSTS <= set(c.hosts_autorizados) and len(NOVOS_HOSTS) == 22
     assert c.hosts_autorizados.count("www.gov.br") == 1
     assert len(D.endpoints_do_grupo(c, "completo")) == 54
@@ -301,7 +305,9 @@ def test_selecao_exata_dos_grupos_de_ampliacao(grupo):
 
 def test_tamanhos_dos_grupos_de_ampliacao():
     c = cfg()
-    assert [len(D.endpoints_do_grupo(c, g)) for g in D.GRUPOS_AMPLIACAO] == [5, 6, 4, 7, 3]
+    assert [len(D.endpoints_do_grupo(c, g)) for g in D.GRUPOS_AMPLIACAO_ORIGINAIS] == [5, 6, 4, 7, 3]
+    assert D.GRUPOS_AMPLIACAO == D.GRUPOS_AMPLIACAO_ORIGINAIS + ("ampliacao_complementar",)
+    assert len(D.endpoints_do_grupo(c, "ampliacao_complementar")) == 8
 
 
 # ------------------------------------------------------------ execucao simulada
@@ -489,7 +495,10 @@ def test_variante_nao_declarada_rejeitada(diag_ia, url):
 
 
 def test_cobertura_das_urls_rejeitadas():
-    assert len(OUTROS_ENDPOINTS) == 74 and len(VARIANTES_REJEITADAS) == 31
+    # 74 endpoints anteriores + 8 do grupo ampliacao_complementar (Fase 1B.1B.2E)
+    assert len(OUTROS_ENDPOINTS) == 82 and len(VARIANTES_REJEITADAS) == 31
+    complementares = {e["url"] for e in diag_base()["endpoints"] if e.get("grupo_ampliacao") == "ampliacao_complementar"}
+    assert len(complementares) == 8 and complementares <= {p.values[0] for p in OUTROS_ENDPOINTS}
     urls = [p.values[0] for p in OUTROS_ENDPOINTS + VARIANTES_REJEITADAS]
     assert len(set(urls)) == len(urls) and not set(urls) & ESPERADO_AMPLIACAO["ampliacao_ia"]
 
