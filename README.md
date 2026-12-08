@@ -637,7 +637,8 @@ Backlog acrescentado nesta fase (não implementado):
   página 3.
 - **INPE:** confirmar a página de notícias sem filtro.
 - **IBÁ:** diagnosticar o feed anunciado por `rel=alternate`.
-- **Endpoints anuais:** worldsteel e ANTAQ dependem do ano de 2026.
+- **Endpoints anuais:** worldsteel e ANTAQ dependem do ano de 2026 (risco de
+  desatualização da URL, não necessariamente de indisponibilidade).
 - **IA:** buscar mais fontes independentes.
 - **Feeds:** feeds curtos, atualidade, ordenação e datas `-0000`.
 - **Avaliação jurídica:** coleta, armazenamento, processamento por IA e
@@ -671,6 +672,145 @@ foi alterado.
     vez de `TypeError`;
   - `source_id` e `subthemes` exigem correspondência integral da expressão
     regular (uma quebra de linha final era aceita).
+
+### Grupo complementar das candidatas (Fase 1B.1B.2E)
+
+Os diagnósticos reais dos cinco grupos de ampliação, executados em 08/12/2026
+sobre o commit `521fbba`, registraram endereços anunciados por `rel=alternate`
+e um destino de redirecionamento. Nenhum deles foi seguido. Esta fase cadastra
+exatamente **8** desses endereços num grupo novo, `ampliacao_complementar`,
+apenas para um diagnóstico futuro. **Nenhum foi consultado** nesta fase.
+
+**Arquitetura (três tipos de grupo distintos):**
+
+- `GRUPOS_AMPLIACAO_ORIGINAIS`: os 5 grupos de ampliação originais. Exigem
+  evidência documental (`busca_documental`) e rejeitam evidência de
+  descoberta.
+- `GRUPO_AMPLIACAO_COMPLEMENTAR` (`ampliacao_complementar`): só endpoints de
+  fontes **candidatas**. Exige:
+  - proveniência `descoberto_em_diagnostico_anterior`;
+  - evidência com exatamente `origem` (`rel_alternate` ou
+    `redirecionamento`), `run_id` (inteiro genuíno positivo), `endpoint_origem`,
+    `data` e `limitacoes`.
+
+  `GRUPOS_AMPLIACAO` passa a ser os originais mais este grupo.
+- `GRUPOS_COMPLEMENTARES` (campo `grupo_complementar`): continuam exclusivos
+  das fontes **operacionais**. Candidatas nunca usam esse campo.
+
+**Validação da origem:** é feita depois da carga, com um índice completo dos
+endpoints, então a ordem dos registros de candidatas no YAML é irrelevante. O
+`endpoint_origem` precisa:
+
+- existir no cadastro;
+- ser distinto do endpoint descoberto;
+- pertencer à mesma fonte candidata;
+- pertencer a um grupo de ampliação original.
+
+Ficam rejeitados:
+
+- origem operacional;
+- origem de outra candidata;
+- origem que seja outro endpoint complementar, o que impede cadeias e ciclos;
+- autorreferência.
+
+A unicidade global das URLs foi preservada. O carregador não consulta a API do
+GitHub: o `run_id` é validado só estruturalmente, e a correspondência com os
+artefatos foi conferida documentalmente na Fase 1B.1B.2D.
+
+**Os 8 endpoints.** Em todos, a natureza é `natureza_desconhecida`, a data da
+evidência é `2026-12-08` e o estado é `nao_confirmado`. O tipo é o formato
+**esperado**, não confirmado.
+
+| # | URL | Fonte | Tipo | Origem | Endpoint de origem | Run |
+|---|---|---|---|---|---|---|
+| 1 | `https://sif.org.br/noticias/feed/` | sif | rss | rel_alternate | `https://sif.org.br/noticias/` | 48064894471 |
+| 2 | `https://sif.org.br/feed/` | sif | rss | rel_alternate | `https://sif.org.br/noticias/` | 48064894471 |
+| 3 | `https://worldsteel.org/feed/` | worldsteel | rss | rel_alternate | `https://worldsteel.org/media/press-releases/2026/` | 48065291245 |
+| 4 | `https://worldsteel.org/media/press-releases/2026/feed/` | worldsteel | rss | rel_alternate | `https://worldsteel.org/media/press-releases/2026/` | 48065291245 |
+| 5 | `https://www.ipea.gov.br/portal/noticias?format=feed&type=rss` | ipea | rss | rel_alternate | `https://www.ipea.gov.br/portal/noticias` | 48065688931 |
+| 6 | `https://www.ipea.gov.br/portal/noticias?format=feed&type=atom` | ipea | atom | rel_alternate | `https://www.ipea.gov.br/portal/noticias` | 48065688931 |
+| 7 | `https://www.microsoft.com/en-us/research/feed/` | microsoft_research | rss | rel_alternate | `https://www.microsoft.com/en-us/research/blog/` | 48066916093 |
+| 8 | `https://www.gov.br/antaq/pt-br/central-de-conteudos/noticias/2026` | antaq | pagina_html | redirecionamento (HTTP 302) | `https://www.gov.br/antaq/pt-br/noticias/2026` | 48065688931 |
+
+**Artefatos que sustentam as descobertas.** São SHA-256 dos ZIPs baixados do
+GitHub Actions e conferidos com o digest da API. Os ZIPs e os relatórios brutos
+**não** foram incorporados ao repositório.
+
+| Grupo | Run | Execution ID | SHA-256 do artefato |
+|---|---|---|---|
+| ampliacao_pesquisa_florestal | 48064894471 | gha-48064894471-1 | `3c5f054cb4c251ddea952d2e5ac65aae227400319f2aae4aff322eed2c9d0d93` |
+| ampliacao_aco_carvao | 48065291245 | gha-48065291245-1 | `0296f48f9b36adb2e95af70555500e201b577b4f6db344cd8684be17c96b4459` |
+| ampliacao_custos_infraestrutura | 48065688931 | gha-48065688931-1 | `7077322004de80a33cfa4ea69aaccd81b3316e086ec974b21f08a32a35a4ac07` |
+| ampliacao_ia | 48066916093 | gha-48066916093-1 | `f88367aaac5e745119e2d0c64dace32c249a8add3bc4ee15d48fa31fe7600786` |
+
+O grupo `ampliacao_clima` (run 48066074943) não teve descobertas.
+
+**Fora desta seleção:** os feeds de comentários (`sif.org.br/comments/feed/`,
+`worldsteel.org/comments/feed/`), `sif.org.br/web-stories/feed/`, a NVIDIA e o
+feed do IBÁ.
+
+**Limitações registradas em cada endpoint:**
+
+- descoberta registrada no diagnóstico anterior;
+- endereço não consultado;
+- validade estrutural não confirmada;
+- utilidade e metadados temporais não confirmados;
+- autorização jurídica pendente.
+
+Os itens 4 e 8 dependem do ano de 2026.
+
+**Contagens e isolamento:**
+
+- **Contagens:** 87 endpoints (54 históricos, 25 de ampliação original e 8
+  complementares); 51 hosts, sem ampliação da allowlist; 14 grupos; 25 fontes
+  operacionais e 25 candidatas; nenhuma habilitada.
+- **Seleção e guarda:**
+  - `completo` continua com 54 endpoints e sem candidatas;
+  - a seleção exata dos 13 grupos anteriores é comparada com a baseline
+    `521fbba` por impressão digital SHA-256 nos testes;
+  - o novo grupo permite somente as 8 URLs e o robots.txt dos 5 hosts (13
+    requisições num cenário favorável);
+  - os grupos anteriores continuam recusando essas 8 URLs.
+- **Relatórios:**
+  - schema 2.0 preservado, com `origem_cadastral: candidata_em_investigacao`;
+  - os 5 relatórios reais de 08/12/2026 continuam válidos com o código desta
+    fase.
+
+**Correções documentais da consolidação (Fase 1B.1B.2D):**
+
+1. Um aviso em `<noscript>` pedindo JavaScript (Conab, ANTT) **não comprova**
+   dependência efetiva de JavaScript.
+2. O HTTP 500 da ABM **não comprova** invalidade permanente da página.
+3. O destino alternativo do robots.txt da S&P Global (resposta 301, não
+   seguida) **permanece não confirmado**.
+4. A família `specialized_press` não comprova a independência de **cada**
+   notícia.
+5. URLs anuais (worldsteel, ANTAQ) indicam **risco de desatualização**, não
+   necessariamente indisponibilidade.
+
+**Backlog acrescentado (não implementado):**
+
+- **Monitoramento longitudinal:** frequência de publicação e estabilidade dos
+  feeds e endpoints, preferencialmente na Fase 1B.5 ou na Fase 7. Novas
+  rodadas de diagnóstico **não** são condição para iniciar os coletores.
+- **Ordem de cadastro:** a validação de origem dos complementares
+  **operacionais** (Fase 1B.1B.1) ainda depende da ordem relativa dos
+  registros, porque a origem precisa vir antes. O comportamento foi
+  preservado. Os testes de ordem desta fase reordenam somente registros de
+  candidatas.
+- Os demais itens do backlog consolidado na Fase 1B.1B.2D seguem válidos:
+  - carvão vegetal e biorredutores;
+  - fontes independentes de IA;
+  - ABM, AMS e AMIF;
+  - rediagnóstico de INMET, EPE e INPE;
+  - avaliação jurídica;
+  - metadados temporais de páginas;
+  - Conab, ONS, IPEF, IUFRO, SteelOrbis e S&P Global;
+  - IBÁ, fertilizantes e ANDA, Fastmarkets;
+  - NVIDIA;
+  - datas com `-0000` e `Z`;
+  - `TypeError` para `source_id` não textual em endpoints;
+  - celulose BHKP (Fase 4).
 
 ### Backlog técnico registrado (não implementado)
 
@@ -924,7 +1064,9 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
 | 1B.1B | Execução manual dos diagnósticos (4 grupos) | concluída (02/12/2026; nenhuma fonte habilitada) |
 | 1B.1B.1 | Diagnóstico complementar dos endpoints | integrada à main (PR #3); executada em 02/12/2026 |
 | 1B.1B.2A | Investigação documental para ampliação | concluída (relatório auditado) |
-| 1B.1B.2B | Cadastro isolado de candidatas e grupos de ampliação | **etapa atual** (configurado; não executado) |
+| 1B.1B.2B | Cadastro isolado de candidatas e grupos de ampliação | integrada à main (PR #4) |
+| 1B.1B.2C–2D | Execução e consolidação dos 5 grupos de ampliação | concluídas (08/12/2026; nenhuma fonte habilitada) |
+| 1B.1B.2E | Grupo complementar das candidatas (`ampliacao_complementar`) | **etapa atual** (implementado; não executado) |
 | 1B.2 | Extração do núcleo de rede para `src/briefing/` | não iniciada |
 | 1B | Coletores RSS e fontes diretas (com proteção SSRF) | não iniciada |
 | 1C | Workflow experimental de coleta | não iniciada |

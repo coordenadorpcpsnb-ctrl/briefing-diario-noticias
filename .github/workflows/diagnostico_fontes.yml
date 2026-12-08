@@ -11,6 +11,9 @@
 # - Grupos ampliacao_* (Fase 1B.1B.2B) consultam somente endpoints de fontes
 #   CANDIDATAS (config/fontes_candidatas.yaml), que nao sao operacionais nem
 #   habilitadas; "completo" segue limitado as fontes operacionais historicas.
+# - Grupo ampliacao_complementar (Fase 1B.1B.2E) consulta somente os 8
+#   endpoints de candidatas descobertos no diagnostico de 08/12/2026 (e o
+#   robots.txt dos seus 5 hosts); nenhum endereco anunciado e seguido.
 # - Actions fixadas por SHA completo verificado no repositorio oficial em
 #   30/11/2026.
 # - Orcamento temporal (Fase 1B.1A.1): job <= 15 min; passo do diagnostico
@@ -44,6 +47,7 @@ on:
           - ampliacao_aco_carvao
           - ampliacao_custos_infraestrutura
           - ampliacao_clima
+          - ampliacao_complementar
 
 permissions:
   contents: read

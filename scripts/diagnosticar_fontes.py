@@ -75,8 +75,17 @@ GRUPOS_COMPLEMENTARES = ("complementar_florestal", "complementar_oficial_brasile
 # Grupos de ampliacao (Fase 1B.1B.2B): somente endpoints de FONTES CANDIDATAS
 # (config/fontes_candidatas.yaml), marcados com grupo_ampliacao. Nao entram em
 # "completo", que permanece o conjunto historico das fontes operacionais.
-GRUPOS_AMPLIACAO = ("ampliacao_ia", "ampliacao_pesquisa_florestal", "ampliacao_aco_carvao",
-                    "ampliacao_custos_infraestrutura", "ampliacao_clima")
+# Os CINCO grupos de ampliacao ORIGINAIS (Fase 1B.1B.2B): evidencia documental
+# (busca em dominio oficial).
+GRUPOS_AMPLIACAO_ORIGINAIS = ("ampliacao_ia", "ampliacao_pesquisa_florestal", "ampliacao_aco_carvao",
+                              "ampliacao_custos_infraestrutura", "ampliacao_clima")
+# Grupo complementar DAS CANDIDATAS (Fase 1B.1B.2E): somente endpoints de
+# fontes candidatas DESCOBERTOS (rel=alternate ou redirecionamento) em
+# diagnostico anterior de um grupo de ampliacao original. Nao confundir com os
+# GRUPOS_COMPLEMENTARES (campo grupo_complementar), exclusivos de fontes
+# operacionais; candidatas nunca usam grupo_complementar.
+GRUPO_AMPLIACAO_COMPLEMENTAR = "ampliacao_complementar"
+GRUPOS_AMPLIACAO = GRUPOS_AMPLIACAO_ORIGINAIS + (GRUPO_AMPLIACAO_COMPLEMENTAR,)
 GRUPOS_VALIDOS = GRUPOS_ORIGINAIS + ("completo",) + GRUPOS_COMPLEMENTARES + GRUPOS_AMPLIACAO
 CANDIDATAS_PADRAO = RAIZ / "config" / "fontes_candidatas.yaml"
 ORIGEM_OPERACIONAL = "operacional_cadastrada"
@@ -84,6 +93,7 @@ ORIGEM_CANDIDATA = "candidata_em_investigacao"
 ORIGENS_CADASTRAIS = (ORIGEM_OPERACIONAL, ORIGEM_CANDIDATA)
 PRIORIDADES = ("alta", "media", "baixa")
 ORIGENS_EVIDENCIA = ("rel_alternate", "redirecionamento", "busca_documental")
+ORIGENS_DESCOBERTA = ("rel_alternate", "redirecionamento")
 TIPOS_ENDPOINT = ("pagina_html", "rss", "atom", "feed_desconhecido")
 TIPOS_FEED = ("rss", "atom", "feed_desconhecido")
 NATUREZAS = (
@@ -1580,6 +1590,9 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
     campos = {"source_id", "url", "tipo", "natureza", "proveniencia", "estado", "justificativa", "restricoes"}
     campos_complementares = {"grupo_complementar", "evidencia", "prioridade"}
     campos_ampliacao = {"grupo_ampliacao", "evidencia"}
+    # (rotulo, source_id, url, endpoint_origem) dos endpoints de ampliacao_complementar;
+    # a origem so e validada apos o indice COMPLETO (independe da ordem do YAML).
+    descobertos: list[tuple[str, str, str, str]] = []
     for i, e in enumerate(dados["endpoints"]):
         c = f"endpoints[{i}]"
         if isinstance(e, dict) and "grupo_complementar" in e and isinstance(e.get("source_id"), str) \
@@ -1616,6 +1629,8 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
             if "grupo_ampliacao" not in e:
                 raise erro(c, "endpoint de fonte candidata exige grupo_ampliacao")
             _validar_ampliacao(e, erro, c)
+            if e["grupo_ampliacao"] == GRUPO_AMPLIACAO_COMPLEMENTAR:
+                descobertos.append((c, e["source_id"], e["url"], e["evidencia"]["endpoint_origem"]))
         elif "grupo_ampliacao" in e:
             raise erro(c, "grupo_ampliacao somente para fontes candidatas")
         if "grupo_complementar" in e:
@@ -1633,6 +1648,7 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
     repetidas = sorted(u for u, n in contagem_urls.items() if n > 1)
     if repetidas:
         raise erro("endpoints", f"URL duplicada entre endpoints: {len(repetidas)} ocorrencia(s)")
+    _validar_origens_descobertas(descobertos, {e.url: e for e in endpoints}, operacionais, erro)
     for nome in GRUPOS_COMPLEMENTARES:
         membros = tuple(dict.fromkeys(e.source_id for e in endpoints if e.grupo_complementar == nome))
         if not membros:
@@ -1652,9 +1668,14 @@ def carregar_config_diagnostico(caminho: Path, fontes_cadastradas: Iterable[str]
 
 def _validar_ampliacao(e: Mapping[str, Any], erro: Callable[[str, str], ErroDiagnostico], c: str) -> None:
     """Endpoint de fonte candidata (Fase 1B.1B.2B): grupo de ampliacao e
-    evidencia documental obrigatoria (busca em dominio oficial; sem run)."""
-    if e["grupo_ampliacao"] not in GRUPOS_AMPLIACAO:
+    evidencia documental obrigatoria (busca em dominio oficial; sem run).
+    O grupo ampliacao_complementar (Fase 1B.1B.2E) tem esquema proprio de
+    DESCOBERTA; os grupos originais nao aceitam evidencia de descoberta."""
+    if not isinstance(e["grupo_ampliacao"], str) or e["grupo_ampliacao"] not in GRUPOS_AMPLIACAO:
         raise erro(c, f"grupo_ampliacao invalido {e['grupo_ampliacao']!r}")
+    if e["grupo_ampliacao"] == GRUPO_AMPLIACAO_COMPLEMENTAR:
+        _validar_ampliacao_complementar(e, erro, c)
+        return
     if e["proveniencia"] != "documentacao_oficial_via_busca":
         raise erro(c, "endpoint de ampliacao exige proveniencia documentacao_oficial_via_busca")
     ev = e["evidencia"]
@@ -1669,6 +1690,60 @@ def _validar_ampliacao(e: Mapping[str, Any], erro: Callable[[str, str], ErroDiag
     for k in ("titulo", "limitacoes"):
         if not isinstance(ev[k], str) or not ev[k].strip():
             raise erro(c, f"evidencia.{k} obrigatorio")
+
+
+CAMPOS_EVIDENCIA_DESCOBERTA = frozenset({"origem", "run_id", "endpoint_origem", "data", "limitacoes"})
+
+
+def _texto_nao_vazio(valor: Any) -> bool:
+    return isinstance(valor, str) and bool(valor.strip())
+
+
+def _validar_ampliacao_complementar(e: Mapping[str, Any], erro: Callable[[str, str], ErroDiagnostico],
+                                    c: str) -> None:
+    """Validacao ESTRUTURAL de um endpoint de ampliacao_complementar (Fase
+    1B.1B.2E). Tipos estritos, sem conversoes: run_id deve ser int genuino
+    (bool, float e texto rejeitados). A existencia e a pertinencia do
+    endpoint_origem sao conferidas depois, com o indice completo. Nenhuma
+    consulta externa (p. ex. API do GitHub) e feita para validar o run."""
+    if e["proveniencia"] != "descoberto_em_diagnostico_anterior":
+        raise erro(c, "ampliacao_complementar exige proveniencia descoberto_em_diagnostico_anterior")
+    ev = e["evidencia"]
+    if not isinstance(ev, dict) or set(ev) != CAMPOS_EVIDENCIA_DESCOBERTA:
+        raise erro(c, "evidencia de descoberta deve ter exatamente origem, run_id, endpoint_origem, data e limitacoes")
+    if not isinstance(ev["origem"], str) or ev["origem"] not in ORIGENS_DESCOBERTA:
+        raise erro(c, "evidencia.origem de descoberta deve ser rel_alternate ou redirecionamento")
+    if type(ev["run_id"]) is not int or ev["run_id"] <= 0:
+        raise erro(c, "evidencia.run_id deve ser inteiro positivo")
+    if not _texto_nao_vazio(ev["endpoint_origem"]):
+        raise erro(c, "evidencia.endpoint_origem deve ser texto nao vazio")
+    if not _data_iso_valida(ev["data"]):
+        raise erro(c, "evidencia.data deve ser AAAA-MM-DD valida")
+    if not _texto_nao_vazio(ev["limitacoes"]):
+        raise erro(c, "evidencia.limitacoes obrigatorio")
+
+
+def _validar_origens_descobertas(descobertos: list[tuple[str, str, str, str]],
+                                 indice: Mapping[str, EndpointCandidato], operacionais: set[str],
+                                 erro: Callable[[str, str], ErroDiagnostico]) -> None:
+    """A origem de cada descoberta deve ser um endpoint JA CADASTRADO, distinto,
+    da MESMA fonte candidata e de um grupo de ampliacao ORIGINAL. Como o
+    indice e completo, a ordem dos registros no YAML e irrelevante, e cadeias
+    ou ciclos de descobertas (origem em ampliacao_complementar) sao rejeitados."""
+    for c, sid, url, url_origem in descobertos:
+        if url_origem == url:
+            raise erro(c, "evidencia.endpoint_origem nao pode ser o proprio endpoint")
+        origem = indice.get(url_origem)
+        if origem is None:
+            raise erro(c, "evidencia.endpoint_origem inexistente no cadastro")
+        if origem.source_id in operacionais:
+            raise erro(c, "evidencia.endpoint_origem nao pode ser endpoint de fonte operacional")
+        if origem.source_id != sid:
+            raise erro(c, "evidencia.endpoint_origem pertence a outra fonte candidata")
+        if origem.grupo_ampliacao == GRUPO_AMPLIACAO_COMPLEMENTAR:
+            raise erro(c, "evidencia.endpoint_origem nao pode ser outro endpoint complementar (cadeia de descobertas)")
+        if origem.grupo_ampliacao not in GRUPOS_AMPLIACAO_ORIGINAIS:
+            raise erro(c, "evidencia.endpoint_origem deve pertencer a grupo de ampliacao original")
 
 
 _DATA_ISO_EVIDENCIA = re.compile(r"^\d{4}-\d{2}-\d{2}$")

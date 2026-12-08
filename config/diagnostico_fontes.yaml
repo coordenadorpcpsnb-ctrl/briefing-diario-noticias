@@ -26,6 +26,14 @@
 #   evidencia {origem: busca_documental, titulo, classificacao, data,
 #   limitacoes}. So sao selecionados pelos grupos ampliacao_*; NAO entram em
 #   "completo", que permanece o conjunto historico das fontes operacionais.
+# - Grupo ampliacao_complementar (Fase 1B.1B.2E): somente endpoints de fontes
+#   CANDIDATAS descobertos no diagnostico de 08/12/2026 dos grupos de ampliacao
+#   originais, com proveniencia descoberto_em_diagnostico_anterior e evidencia
+#   {origem: rel_alternate|redirecionamento, run_id, endpoint_origem, data,
+#   limitacoes}. endpoint_origem deve ser endpoint ja cadastrado da MESMA
+#   candidata num grupo de ampliacao ORIGINAL (sem cadeias). O tipo indica o
+#   formato ESPERADO, nao confirmado; nenhum destes enderecos foi consultado.
+#   Candidatas nunca usam grupo_complementar.
 # - natureza (declarada, NAO verificada): feed_jornalistico, pagina_noticias,
 #   pagina_institucional, repositorio_cientifico, documentacao_tecnica,
 #   endpoint_descoberta, natureza_desconhecida. repositorio_cientifico e
@@ -893,3 +901,92 @@ endpoints:
     restricoes: "Publicacao mensal; nao e fluxo diario."
     grupo_ampliacao: ampliacao_clima
     evidencia: {origem: busca_documental, titulo: "Climate Prediction Center: ENSO Diagnostic Discussion", classificacao: resultado_busca_dominio_oficial, data: "2026-12-02", limitacoes: "Localizado somente em resultado de busca no dominio oficial; nao inspecionado nem diagnosticado. Publicacao mensal; nao e fluxo diario."}
+
+  # ---- Grupo ampliacao_complementar (Fase 1B.1B.2E): descobertas do diagnostico de 08/12/2026 ----
+  - source_id: sif
+    url: "https://sif.org.br/noticias/feed/"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48064894471); incluido apenas para diagnostico."
+    restricoes: "Feed RSS anunciado (rel=alternate) na pagina de noticias; preferencial ao feed geral. Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: rel_alternate, run_id: 48064894471, endpoint_origem: "https://sif.org.br/noticias/", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente."}
+
+  - source_id: sif
+    url: "https://sif.org.br/feed/"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48064894471); incluido apenas para diagnostico."
+    restricoes: "Feed RSS geral do site anunciado (rel=alternate); pode misturar conteudo nao jornalistico. Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: rel_alternate, run_id: 48064894471, endpoint_origem: "https://sif.org.br/noticias/", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente."}
+
+  - source_id: worldsteel
+    url: "https://worldsteel.org/feed/"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48065291245); incluido apenas para diagnostico."
+    restricoes: "Feed RSS geral anunciado (rel=alternate) na pagina anual de comunicados; pode misturar conteudo. Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: rel_alternate, run_id: 48065291245, endpoint_origem: "https://worldsteel.org/media/press-releases/2026/", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente."}
+
+  - source_id: worldsteel
+    url: "https://worldsteel.org/media/press-releases/2026/feed/"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48065291245); incluido apenas para diagnostico."
+    restricoes: "Feed RSS da pagina anual de comunicados de 2026 anunciado (rel=alternate). Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: rel_alternate, run_id: 48065291245, endpoint_origem: "https://worldsteel.org/media/press-releases/2026/", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente. Endereco dependente do ano de 2026 (risco de desatualizacao)."}
+
+  - source_id: ipea
+    url: "https://www.ipea.gov.br/portal/noticias?format=feed&type=rss"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48065688931); incluido apenas para diagnostico."
+    restricoes: "Feed RSS da pagina de noticias anunciado (rel=alternate). Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: rel_alternate, run_id: 48065688931, endpoint_origem: "https://www.ipea.gov.br/portal/noticias", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente."}
+
+  - source_id: ipea
+    url: "https://www.ipea.gov.br/portal/noticias?format=feed&type=atom"
+    tipo: atom
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48065688931); incluido apenas para diagnostico."
+    restricoes: "Feed Atom da pagina de noticias anunciado (rel=alternate); provavel duplicidade com o RSS. Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: rel_alternate, run_id: 48065688931, endpoint_origem: "https://www.ipea.gov.br/portal/noticias", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente."}
+
+  - source_id: microsoft_research
+    url: "https://www.microsoft.com/en-us/research/feed/"
+    tipo: rss
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48066916093); incluido apenas para diagnostico."
+    restricoes: "Feed RSS anunciado (rel=alternate) no blog; fonte corporativa primaria, exige confirmacao independente. Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: rel_alternate, run_id: 48066916093, endpoint_origem: "https://www.microsoft.com/en-us/research/blog/", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente."}
+
+  - source_id: antaq
+    url: "https://www.gov.br/antaq/pt-br/central-de-conteudos/noticias/2026"
+    tipo: pagina_html
+    natureza: natureza_desconhecida
+    proveniencia: descoberto_em_diagnostico_anterior
+    estado: nao_confirmado
+    justificativa: "Descoberto no diagnostico da Fase 1B.1B.2C (run 48065688931); incluido apenas para diagnostico."
+    restricoes: "Destino do redirecionamento HTTP 302 registrado e nao seguido a partir da pagina anual de noticias. Termos nao avaliados."
+    grupo_ampliacao: ampliacao_complementar
+    evidencia: {origem: redirecionamento, run_id: 48065688931, endpoint_origem: "https://www.gov.br/antaq/pt-br/noticias/2026", data: "2026-12-08", limitacoes: "Descoberta registrada no diagnostico anterior; endereco nao consultado; validade estrutural nao confirmada; utilidade e metadados temporais nao confirmados; autorizacao juridica pendente. Endereco dependente do ano de 2026 (risco de desatualizacao)."}

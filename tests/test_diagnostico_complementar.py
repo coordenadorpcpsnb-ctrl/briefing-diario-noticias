@@ -154,8 +154,11 @@ def test_configuracao_complementar_valida():
         assert set(e.evidencia) == {"origem", "run_id", "endpoint_origem", "data"}
     # A Fase 1B.1B.1 nao adicionou hosts: os historicos continuam 29.
     assert len({e.host for e in historicos}) == 29
-    # Totais apos a Fase 1B.1B.2B (fontes candidatas): 79 endpoints e 51 hosts.
-    assert len(c.endpoints) == 79 and len(c.hosts_autorizados) == 51
+    # Totais apos a Fase 1B.1B.2E: 54 historicos + 25 de ampliacao original + 8 do
+    # grupo ampliacao_complementar (candidatas) = 87 endpoints; hosts seguem 51.
+    assert len(c.endpoints) == 87 and len(c.hosts_autorizados) == 51
+    assert sum(e.grupo_ampliacao in D.GRUPOS_AMPLIACAO_ORIGINAIS for e in c.endpoints) == 25
+    assert sum(e.grupo_ampliacao == "ampliacao_complementar" for e in c.endpoints) == 8
 
 
 @pytest.mark.parametrize("grupo", sorted(ESPERADO))

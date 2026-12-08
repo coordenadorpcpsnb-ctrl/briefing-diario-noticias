@@ -255,8 +255,9 @@ class TestGrupoAConfiguracao:
         # 40 candidatos originais (Fase 1B.1A) + 14 complementares (Fase 1B.1B.1) = 54 historicos
         historicos = [e for e in c.endpoints if e.source_id in set(c.fontes_cadastradas)]
         assert sum(e.grupo_complementar is None for e in historicos) == 40 and len(historicos) == 54
-        # + 25 de fontes candidatas (Fase 1B.1B.2B) = 79
-        assert len(c.endpoints) == 79 and sum(e.grupo_ampliacao is not None for e in c.endpoints) == 25
+        # + 25 de fontes candidatas (Fase 1B.1B.2B) + 8 complementares de candidatas (Fase 1B.1B.2E) = 87
+        assert len(c.endpoints) == 87 and sum(e.grupo_ampliacao is not None for e in c.endpoints) == 33
+        assert sum(e.grupo_ampliacao in D.GRUPOS_AMPLIACAO_ORIGINAIS for e in c.endpoints) == 25
 
     def test_florestais_tem_candidatos(self):
         ids = {e.source_id for e in cfg_real().endpoints}
