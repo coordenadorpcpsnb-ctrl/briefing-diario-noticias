@@ -44,6 +44,8 @@ __all__ = [
     "Modalidade",
     "CODIGO_DOCUMENTAL",
     "CategoriaFonte",
+    "TipoEscopo",
+    "EscopoUrl",
     "Finalidade",
     "TipoEvidencia",
     "SituacaoRevisao",
@@ -126,7 +128,18 @@ class CategoriaFonte(str, Enum):
 
 
 class Finalidade(str, Enum):
-    """Finalidades declaradas (premissa conservadora: uso profissional potencialmente comercial)."""
+    """Finalidades declaradas de uma operacao.
+
+    - ``briefing_interno``: producao do briefing executivo para uso
+      profissional da empresa (premissa conservadora: potencialmente comercial).
+    - ``publicacao_publica_nao_monetizada``: disponibilizacao publica do
+      briefing, sem monetizacao direta.
+
+    Ambas ocorrem no contexto profissional do briefing; por isso toda
+    modalidade exige tambem P15 (``uso_profissional``) autorizado PARA A MESMA
+    finalidade. E uma premissa conservadora do projeto, nao uma afirmacao de
+    obrigacao juridica universal.
+    """
 
     BRIEFING_INTERNO = "briefing_interno"
     PUBLICACAO_PUBLICA_NAO_MONETIZADA = "publicacao_publica_nao_monetizada"
@@ -264,29 +277,131 @@ def _chaves(dados: Any, campo: str, obrig: set[str], opc: set[str] = frozenset()
     return dados
 
 
-def _escopo_url(valor: Any, campo: str) -> str:
-    """Prefixo de URL sintaticamente valido, https, especifico (sem curinga nem raiz)."""
-    if isinstance(valor, str) and "*" in valor:
-        raise ErroValidacao(campo, "curinga nao e aceito como escopo")
-    url = validar_url(valor, campo)
+class TipoEscopo(str, Enum):
+    """Semantica de um escopo de URL. O padrao e ``url_exata``; subarvore so se explicita."""
+
+    URL_EXATA = "url_exata"
+    SUBARVORE_CAMINHO = "subarvore_caminho"
+
+
+_PORTA_PADRAO = {"https": 443}
+_HEX = frozenset("0123456789abcdefABCDEF")
+
+
+@dataclass(frozen=True)
+class _UrlAnalisada:
+    esquema: str
+    host: str
+    porta: int  # porta efetiva
+    caminho: str
+    consulta: str | None  # None = sem "?"
+
+
+def _analisar_url(url: Any, campo: str) -> _UrlAnalisada:
+    """Analise conservadora (sem normalizacao permissiva) de uma URL de escopo ou de contexto.
+
+    Alem de :func:`briefing.models.validar_url` (https, sem credenciais, sem
+    controle, host com ponto, porta valida), rejeita qualquer forma que um
+    servidor remoto possa interpretar de modo diferente do parser local:
+    fragmento, barra invertida, curinga, caracteres fora do ASCII, ``;``,
+    segmentos vazios, ``.`` e ``..``, ``%`` malformado e QUALQUER caractere
+    ASCII codificado com ``%`` (ex.: ``%2e``, ``%2f``, ``%5c``, ``%25``, que
+    tambem cobre codificacao dupla). Bytes nao ASCII codificados (``%C3%A9``)
+    sao aceitos e comparados literalmente. Nada e decodificado nem resolvido.
+    """
+    if isinstance(url, str):
+        for proibido, motivo in (("#", "fragmento"), ("\\", "barra invertida"), ("*", "curinga")):
+            if proibido in url:
+                raise ErroValidacao(campo, f"URL com {motivo} nao e aceita")
+        if not url.isascii():
+            raise ErroValidacao(campo, "URL com caractere nao ASCII (use codificacao %XX)")
+    url = validar_url(url, campo)
     partes = urlsplit(url)
-    if partes.fragment:
-        raise ErroValidacao(campo, "escopo nao pode conter fragmento")
-    if partes.path in ("", "/") and not partes.query:
-        raise ErroValidacao(campo, "escopo generico (dominio inteiro) nao e aceito; informe caminho ou produto")
-    return url
+    esquema = partes.scheme.lower()
+    host = partes.hostname or ""
+    if host.endswith(".") or "%" in host or partes.netloc.lower().split(":")[0] != host:
+        raise ErroValidacao(campo, "host ambiguo")
+    caminho = partes.path
+    if not caminho.startswith("/"):
+        raise ErroValidacao(campo, "caminho deve comecar com '/'")
+    if ";" in caminho:
+        raise ErroValidacao(campo, "';' no caminho nao e aceito (parametros de caminho ambiguos)")
+    segmentos = caminho[1:].split("/")
+    for i, seg in enumerate(segmentos):
+        if seg == "" and i != len(segmentos) - 1:
+            raise ErroValidacao(campo, "segmento vazio ('//') nao e aceito")
+        if seg in (".", ".."):
+            raise ErroValidacao(campo, "segmentos '.' e '..' nao sao aceitos")
+    if url.endswith("?"):
+        raise ErroValidacao(campo, "'?' sem consulta e ambiguo")
+    alvo = caminho + ("?" + partes.query if partes.query else "")
+    i = alvo.find("%")
+    while i != -1:
+        par = alvo[i + 1:i + 3]
+        if len(par) != 2 or not set(par) <= _HEX:
+            raise ErroValidacao(campo, "codificacao '%' malformada")
+        if int(par, 16) < 0x80:
+            raise ErroValidacao(campo, "caractere ASCII codificado com '%' e ambiguo (ex.: %2e, %2f, %25)")
+        i = alvo.find("%", i + 3)
+    porta = partes.port if partes.port is not None else _PORTA_PADRAO[esquema]
+    return _UrlAnalisada(esquema, host, porta, caminho, partes.query if partes.query else None)
 
 
-def _url_no_escopo(url: str, escopo: str) -> bool:
-    u, e = urlsplit(url), urlsplit(escopo)
-    if (u.scheme.lower(), (u.hostname or "").lower(), u.port) != (e.scheme.lower(), (e.hostname or "").lower(), e.port):
-        return False
-    if e.query:  # escopo com consulta: somente o recurso exato
-        return (u.path, u.query) == (e.path, e.query)
-    if u.path == e.path:
-        return True
-    base = e.path if e.path.endswith("/") else e.path + "/"
-    return u.path.startswith(base)
+@dataclass(frozen=True)
+class EscopoUrl:
+    """Escopo de URL de uma autorizacao.
+
+    - ``url_exata`` (padrao): esquema, host, porta efetiva, caminho e consulta
+      devem coincidir exatamente (comparacao literal, sem normalizacao).
+    - ``subarvore_caminho`` (somente explicita): o caminho autorizado e seus
+      descendentes por limite de segmento (``/noticias`` abrange
+      ``/noticias/x``, nunca ``/noticias-restritas``); nao admite consulta,
+      nem no escopo nem na URL avaliada.
+
+    Em ambos os tipos, o escopo nao pode equivaler ao dominio inteiro.
+    """
+
+    url: str
+    tipo: TipoEscopo = TipoEscopo.URL_EXATA
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tipo", _enum(TipoEscopo, self.tipo, "tipo"))
+        u = _analisar_url(self.url, "url")
+        if u.caminho == "/" and u.consulta is None:
+            raise ErroValidacao("url", "escopo generico (dominio inteiro) nao e aceito; informe caminho ou produto")
+        if self.tipo is TipoEscopo.SUBARVORE_CAMINHO and u.consulta is not None:
+            raise ErroValidacao("url", "subarvore_caminho nao admite consulta; use url_exata")
+
+    def abrange(self, url: str) -> bool:
+        """Verdadeiro somente se ``url`` esta no escopo. URLs ambiguas nunca estao."""
+        try:
+            u = _analisar_url(url, "url")
+        except ErroValidacao:
+            return False
+        e = _analisar_url(self.url, "url")
+        if (u.esquema, u.host, u.porta) != (e.esquema, e.host, e.porta):
+            return False
+        if self.tipo is TipoEscopo.URL_EXATA:
+            return (u.caminho, u.consulta) == (e.caminho, e.consulta)
+        if u.consulta is not None:
+            return False
+        base = e.caminho.rstrip("/")
+        return u.caminho == e.caminho or u.caminho.startswith(base + "/")
+
+
+def _escopo_url(valor: Any, campo: str) -> EscopoUrl:
+    """Aceita EscopoUrl, mapeamento ``{url, tipo?}`` ou texto (texto = ``url_exata``)."""
+    try:
+        if isinstance(valor, EscopoUrl):
+            return valor
+        if isinstance(valor, str):
+            return EscopoUrl(valor)
+        d = _chaves(valor, campo, {"url"}, {"tipo"})
+        return EscopoUrl(d["url"], d.get("tipo", TipoEscopo.URL_EXATA))
+    except ErroValidacao as exc:
+        if exc.campo.startswith(campo):
+            raise
+        raise ErroValidacao(f"{campo}.{exc.campo}", exc.motivo) from None
 
 
 # --------------------------------------------------------------------------
@@ -374,7 +489,7 @@ class Autorizacao:
     valida_de: date
     valida_ate: date
     metodos: tuple[CollectionMethod, ...] = ()
-    escopo_urls: tuple[str, ...] = ()
+    escopo_urls: tuple[EscopoUrl, ...] = ()
     produtos: tuple[str, ...] = ()
     vigencia: SituacaoVigencia = SituacaoVigencia.ATIVA
     atribuicao: str | None = None
@@ -478,12 +593,45 @@ class PoliticaFonte:
 
 @dataclass(frozen=True)
 class PoliticaPermissoes:
-    """Politicas por fonte + estado dos cadastros (habilitacao e categoria)."""
+    """Politicas por fonte + estado dos cadastros (habilitacao e categoria).
+
+    Elegibilidade operacional e cumulativa: presenca no cadastro operacional
+    validado, ``enabled: true``, nao ser candidata, politica valida e
+    autorizacoes aplicaveis. Ausencia da lista de candidatas NAO torna uma
+    fonte elegivel: fora do cadastro operacional ela e ``fonte_desconhecida``.
+    """
 
     versao: int
     politicas: Mapping[str, PoliticaFonte]
     operacionais: Mapping[str, bool]  # source_id -> enabled (config/fontes.yaml)
     candidatas: frozenset[str]
+
+    def __post_init__(self) -> None:
+        """Coerencia interna (defesa em profundidade alem de :func:`validar_permissoes`)."""
+        if type(self.versao) is not int or self.versao != VERSAO_PERMISSOES:
+            raise ErroValidacao("versao", f"versao inteira {VERSAO_PERMISSOES} esperada")
+        if not isinstance(self.operacionais, Mapping) or not all(
+            isinstance(k, str) and isinstance(v, bool) for k, v in self.operacionais.items()
+        ):
+            raise ErroValidacao("operacionais", "mapeamento source_id -> bool esperado")
+        if not isinstance(self.candidatas, frozenset) or not all(isinstance(c, str) for c in self.candidatas):
+            raise ErroValidacao("candidatas", "frozenset de source_id esperado")
+        comuns = sorted(set(self.operacionais) & self.candidatas)
+        if comuns:
+            raise ErroValidacao("candidatas", f"source_id operacional e candidata ao mesmo tempo: {comuns}")
+        for sid, pol in self.politicas.items():
+            if not isinstance(pol, PoliticaFonte) or pol.source_id != sid:
+                raise ErroValidacao(f"politicas.{sid}", "PoliticaFonte do mesmo source_id esperada")
+            if sid in self.operacionais:
+                esperado = CategoriaFonte.OPERACIONAL
+            elif sid in self.candidatas:
+                esperado = CategoriaFonte.CANDIDATA
+            else:
+                raise ErroValidacao(f"politicas.{sid}", "politica para fonte ausente dos cadastros")
+            if pol.categoria is not esperado:
+                raise ErroValidacao(f"politicas.{sid}", f"categoria divergente do cadastro ({esperado.value})")
+        object.__setattr__(self, "politicas", dict(self.politicas))
+        object.__setattr__(self, "operacionais", dict(self.operacionais))
 
     def combinacoes(self) -> tuple[tuple[str, Modalidade], ...]:
         """Todas as combinacoes fonte x modalidade, em ordem deterministica."""
@@ -584,6 +732,7 @@ _PRE_REQUISITOS: Mapping[Modalidade, tuple[Modalidade, ...]] = {
     Modalidade.ENVIO_IA_TRECHOS: (Modalidade.COLETA_TRECHOS,),
     Modalidade.ENVIO_IA_INTEGRAL: (Modalidade.COLETA_INTEGRAL,),
     Modalidade.PUBLICACAO_TRECHOS: (Modalidade.COLETA_TRECHOS,),
+    Modalidade.PUBLICACAO_TITULOS_LINKS: (Modalidade.COLETA_TITULOS_LINKS,),
     Modalidade.PUBLICACAO_RESUMOS: (Modalidade.GERACAO_RESUMOS,),
 }
 
@@ -593,9 +742,14 @@ def requisitos(modalidade: Modalidade) -> tuple[Modalidade, ...]:
 
     Premissa conservadora: toda modalidade exige tambem ``uso_profissional``;
     armazenamento persistente exige ``retencao``; envio de trechos/integral a IA
-    e publicacao de trechos exigem a respectiva coleta; publicacao de resumos
-    exige tambem a geracao (e a geracao NAO autoriza a publicacao).
-    Nao ha deducao no sentido inverso (nenhuma modalidade implica outra).
+    e publicacao de trechos ou de titulos/links exigem a respectiva coleta;
+    publicacao de resumos exige tambem a geracao (e a geracao NAO autoriza a
+    publicacao). Nao ha deducao no sentido inverso (nenhuma modalidade implica
+    outra).
+
+    Exigir a autorizacao VIGENTE de coleta nao comprova a PROCEDENCIA de um
+    conteudo ja obtido (que foi coletado de forma autorizada, quando e sob qual
+    registro). A rastreabilidade por conteudo fica para fase futura.
     """
     modalidade = _enum(Modalidade, modalidade, "modalidade")
     req = [modalidade, *_PRE_REQUISITOS.get(modalidade, ())]
@@ -612,7 +766,12 @@ def _negar(ctx: ContextoOperacao, motivo: Motivo, detalhe: str = "", aut: Autori
 
 
 def avaliar(politica: PoliticaPermissoes, ctx: ContextoOperacao) -> Decisao:
-    """Avalia UMA modalidade. Deterministico; nao executa a operacao."""
+    """Decisao de UMA modalidade isolada. Deterministico; nao executa nada.
+
+    Resultado favoravel aqui NAO autoriza uma operacao: a execucao futura deve
+    usar :func:`autorizar` (ou interface equivalente), que exige todas as
+    modalidades cumulativas de :func:`requisitos`.
+    """
     sid = ctx.source_id
     if sid not in politica.operacionais and sid not in politica.candidatas:
         return _negar(ctx, Motivo.FONTE_DESCONHECIDA)
@@ -652,7 +811,12 @@ def avaliar(politica: PoliticaPermissoes, ctx: ContextoOperacao) -> Decisao:
         return _negar(ctx, Motivo.METODO_INCOMPATIVEL, aut=aut)
     # Escopo: cada dimensao informada deve estar contida no escopo autorizado e
     # pelo menos uma dimensao deve coincidir. Coleta exige URL dentro do escopo.
-    url_ok = ctx.url is not None and any(_url_no_escopo(ctx.url, e) for e in aut.escopo_urls)
+    if ctx.url is not None:
+        try:
+            _analisar_url(ctx.url, "url")
+        except ErroValidacao as exc:
+            return _negar(ctx, Motivo.ESCOPO_INCOMPATIVEL, f"URL ambigua ou insegura: {exc.motivo}", aut)
+    url_ok = ctx.url is not None and any(e.abrange(ctx.url) for e in aut.escopo_urls)
     produto_ok = ctx.produto is not None and ctx.produto in aut.produtos
     if ctx.url is not None and aut.escopo_urls and not url_ok:
         return _negar(ctx, Motivo.ESCOPO_INCOMPATIVEL, "URL fora do escopo autorizado", aut)
@@ -679,7 +843,11 @@ def avaliar(politica: PoliticaPermissoes, ctx: ContextoOperacao) -> Decisao:
 
 
 def autorizar(politica: PoliticaPermissoes, ctx: ContextoOperacao) -> DecisaoComposta:
-    """Avalia a modalidade pedida e todos os seus :func:`requisitos` (sem fallback)."""
+    """Decisao de uma OPERACAO: a modalidade pedida e todos os seus :func:`requisitos`.
+
+    E a interface que a execucao futura deve consultar. Sem fallback: um
+    bloqueio nunca e trocado por outra modalidade menos restritiva.
+    """
     try:
         mods = requisitos(ctx.modalidade)  # type: ignore[arg-type]
     except ErroValidacao:
@@ -692,7 +860,10 @@ def avaliar_eliminacao(source_id: str) -> Decisao:
     """Eliminacao segura de dados ja guardados: nunca depende de autorizacao.
 
     A ausencia de autorizacao de retencao impede GUARDAR, nunca APAGAR. Esta
-    funcao apenas registra a decisao; nao apaga nada.
+    funcao representa exclusivamente uma decisao de conformidade: nao apaga
+    nada, nao concede acesso ao sistema de arquivos e nao autoriza excluir
+    recursos arbitrarios. A futura implementacao devera restringir a exclusao
+    aos dados gerenciados pelo proprio pipeline.
     """
     if not isinstance(source_id, str) or not source_id:
         raise ErroValidacao("source_id", "texto nao vazio obrigatorio")

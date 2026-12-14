@@ -924,13 +924,56 @@ exige também `uso_profissional`. Além disso:
 - `armazenamento_persistente` exige `retencao`;
 - `envio_ia_trechos` e `publicacao_trechos` exigem `coleta_trechos`;
 - `envio_ia_integral` exige `coleta_integral`;
+- `publicacao_titulos_links` exige `coleta_titulos_links` (acrescentada na
+  1B.2A.1, por coerência com `publicacao_trechos`);
 - `publicacao_resumos` exige `geracao_resumos`.
 
 A geração de resumos **não** autoriza a publicação deles.
 
+Algumas modalidades ficam sem pré-requisito de coleta, porque a escolha
+depende de decisão humana e o contrato não deduz nada:
+
+- `envio_ia_metadados`: os metadados podem vir de P01 ou de P02;
+- `geracao_resumos`: a base pode ser trechos, conteúdo integral ou o envio à
+  IA;
+- `armazenamento_temporario`.
+
+**Autorização não é procedência.** O contrato distingue cinco coisas
+diferentes:
+
+1. a autorização vigente para coletar;
+2. a comprovação de que um conteúdo específico foi coletado de forma
+   autorizada (procedência);
+3. a autorização para armazenar;
+4. a autorização para transferir à IA;
+5. a autorização para publicar.
+
+Exigir a autorização vigente de coleta não comprova a procedência regular de
+um conteúdo obtido antes. A rastreabilidade por conteúdo (registro, momento e
+escopo de cada item coletado) fica para uma fase futura. Esta fase não cria
+rastreamento de artigos.
+
+**Finalidades.** Há duas:
+
+- `briefing_interno`: produção do briefing para uso profissional da empresa;
+- `publicacao_publica_nao_monetizada`: disponibilização pública, sem
+  monetização direta.
+
+Ambas fazem parte do uso profissional do briefing. Por isso toda modalidade
+exige também P15 (`uso_profissional`) autorizado **para a mesma finalidade**.
+Isso é uma premissa conservadora do projeto (uso profissional
+potencialmente comercial), não uma afirmação de obrigação jurídica universal.
+
 **Eliminação segura.** `avaliar_eliminacao()` sempre permite eliminar dados, e
-essa decisão não depende de autorização de retenção. A função só registra a
-decisão; não apaga nada.
+essa decisão não depende de autorização de retenção. A função representa
+apenas uma decisão de conformidade:
+
+- não apaga nada;
+- não concede acesso ao sistema de arquivos;
+- não autoriza excluir recursos arbitrários.
+
+A implementação futura deverá restringir a exclusão aos dados gerenciados
+pelo próprio pipeline.
 
 ### Contrato de evidência e aprovação (para autorizações futuras)
 
@@ -944,8 +987,7 @@ operacional. Não pode haver mais de um registro por modalidade.
 - `campos`: dispensado somente em `uso_profissional`;
 - `metodos`: obrigatório nas coletas P01–P04 e proibido nas demais
   modalidades;
-- escopo: `escopo_urls` (prefixos HTTPS específicos, sem curinga, sem domínio
-  inteiro e sem fragmento) e/ou `produtos`;
+- escopo: `escopo_urls` e/ou `produtos` (ver "Escopo de URLs" abaixo);
 - `evidencias`: ao menos uma;
 - `revisao_documental`: `pendente` ou `concluida`;
 - `aprovacao`: `situacao`, `responsavel` e `data_decisao`;
@@ -984,7 +1026,57 @@ hash, sozinho, não autoriza nada.
 - No YAML, as datas devem vir entre aspas (`"AAAA-MM-DD"`).
 - Booleanos não são aceitos como números.
 
+### Escopo de URLs (Fase 1B.2A.1)
+
+Cada item de `escopo_urls` é um texto (equivale a `url_exata`) ou um mapa
+`{url, tipo}`. O tipo padrão é `url_exata`; `subarvore_caminho` só vale
+quando declarado explicitamente.
+
+- **`url_exata`:** esquema, host, porta efetiva, caminho e consulta devem
+  coincidir literalmente. Há só duas equivalências:
+  - `:443` explícito equivale à porta padrão do HTTPS;
+  - o host é comparado sem distinção de maiúsculas, como no DNS.
+
+  O caminho distingue maiúsculas. A barra final também conta (`/a` é
+  diferente de `/a/`). Os parâmetros de consulta precisam ser idênticos, na
+  mesma ordem.
+- **`subarvore_caminho`:** abrange o caminho autorizado e seus descendentes,
+  respeitando os limites de segmento. Por exemplo, `/noticias` abrange
+  `/noticias/x` e nunca `/noticias-restritas`. Não admite consulta, nem no
+  escopo nem na URL avaliada.
+
+Escopos e URLs avaliadas passam pela mesma análise conservadora. Ela não
+decodifica nada e não resolve `.` nem `..`, porque não presume que o servidor
+remoto interprete caminhos como o parser local.
+
+São **rejeitados** no escopo:
+
+- esquemas diferentes de HTTPS;
+- credenciais;
+- caracteres de controle;
+- fragmento (`#`);
+- barra invertida;
+- curinga;
+- caracteres não ASCII sem codificação;
+- `;` no caminho;
+- segmentos vazios (`//`), `.` e `..`;
+- `%` malformado;
+- qualquer caractere ASCII codificado com `%`, como `%2e`, `%2f`, `%5c` e
+  `%25` (este último cobre a codificação dupla);
+- `?` sem consulta;
+- host com ponto final;
+- escopo equivalente ao domínio inteiro.
+
+Bytes UTF-8 codificados (`%C3%AD`) são aceitos e comparados literalmente.
+Hosts e subdomínios diferentes, assim como portas diferentes, ficam fora do
+escopo. No motor, uma URL de contexto ambígua sempre resulta em
+`escopo_incompativel`, mesmo quando um produto coincidiria.
+
 ### Motor de decisão
+
+**`avaliar()` decide uma modalidade isolada.** Um resultado favorável nela não
+autoriza uma operação. A execução futura deverá usar `autorizar()`, ou uma
+interface equivalente, que verifica todas as modalidades cumulativas.
 
 `avaliar(politica, ContextoOperacao)` devolve uma `Decisao` com estes campos:
 `permitido`, `motivo`, `source_id`, `modalidade`, `detalhe`, `evidencias` e
@@ -1037,6 +1129,24 @@ desconhecidos.
 O pacote mantém a invariante histórica de não ler o cadastro de candidatas.
 Por isso a correspondência das candidatas é verificada pelos testes, e não
 pelo carregador.
+
+**A elegibilidade operacional é cumulativa.** Uma fonte só é elegível se
+atender a todas estas condições:
+
+1. estar no cadastro operacional validado;
+2. ter `enabled: true`;
+3. não ser candidata;
+4. ter política válida;
+5. ter as autorizações aplicáveis.
+
+Remover uma fonte da lista de candidatas não a torna elegível: fora do
+cadastro operacional, ela é `fonte_desconhecida`.
+
+`PoliticaPermissoes` também valida a própria coerência ao ser construída:
+
+- operacionais e candidatas são disjuntas;
+- toda política pertence a uma fonte cadastrada;
+- a categoria de cada política coincide com o cadastro.
 
 ### Representação futura do bloqueio na coleta (proposta, não implementada)
 

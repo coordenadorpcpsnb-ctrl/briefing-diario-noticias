@@ -78,7 +78,7 @@ def aut(modalidade="coleta_trechos", **extra):
         "aprovacao": {"situacao": "aprovada", "responsavel": "Responsavel Sintetico", "data_decisao": "2026-01-10"},
         "valida_de": "2026-01-10",
         "valida_ate": "2026-12-31",
-        "escopo_urls": ["https://fonte.example/feed/"],
+        "escopo_urls": [URL],  # url_exata (padrao)
         "produtos": ["briefing_diario"],
     }
     if modalidade in {"coleta_titulos_links", "coleta_outros_metadados", "coleta_trechos", "coleta_integral"}:
@@ -673,11 +673,14 @@ class TestPositivosSinteticos:
         assert not P.autorizar(pol, ctx(**c)).permitido
 
     def test_publicacao_titulos(self):
-        auts = [aut("publicacao_titulos_links", finalidades=["publicacao_publica_nao_monetizada"],
-                    campos=["titulo", "link"]),
-                aut("uso_profissional", finalidades=["publicacao_publica_nao_monetizada"])]
-        c = ctx(Modalidade.PUBLICACAO_TITULOS_LINKS, metodo=None, url=None, produto="briefing_diario",
-                campos=("titulo", "link"), finalidade=Finalidade.PUBLICACAO_PUBLICA_NAO_MONETIZADA)
+        pub = "publicacao_publica_nao_monetizada"
+        auts = [aut("publicacao_titulos_links", finalidades=[pub], campos=["titulo", "link"]),
+                aut("uso_profissional", finalidades=[pub])]
+        c = ctx(Modalidade.PUBLICACAO_TITULOS_LINKS, campos=("titulo", "link"),
+                finalidade=Finalidade.PUBLICACAO_PUBLICA_NAO_MONETIZADA)
+        r = P.autorizar(politica(auts), c)
+        assert not r.permitido and [d.modalidade for d in r.bloqueios] == ["coleta_titulos_links"]
+        auts.append(aut("coleta_titulos_links", finalidades=[pub], campos=["titulo", "link"]))
         assert P.autorizar(politica(auts), c).permitido
 
     def test_varias_fontes_isoladas(self):
@@ -914,3 +917,295 @@ class TestEstadosColeta:
         assert "success" not in d.to_dict()["motivo"] and "vazio" not in d.to_dict()["motivo"]
         assert set(d.to_dict()) == {"permitido", "motivo", "source_id", "modalidade", "detalhe", "evidencias",
                                     "responsavel"}
+
+
+# --------------------------------------------------------------------------
+# H - escopo de URLs (Fase 1B.2A.1): url_exata (padrao) x subarvore_caminho
+# --------------------------------------------------------------------------
+
+BASE = "https://fonte.example/noticias"
+EXATA = P.EscopoUrl(BASE)
+SUBARVORE = P.EscopoUrl(BASE, P.TipoEscopo.SUBARVORE_CAMINHO)
+
+# (id, url, abrangida_por_exata, abrangida_por_subarvore)
+CASOS_ESCOPO = [
+    ("exata", BASE, True, True),
+    ("subcaminho", BASE + "/artigo", False, True),
+    ("subcaminho_fundo", BASE + "/2026/12/artigo.html", False, True),
+    ("barra_final", BASE + "/", False, True),
+    ("irma_prefixo", "https://fonte.example/noticias-restritas", False, False),
+    ("irma_colada", "https://fonte.example/noticiasx/a", False, False),
+    ("pai", "https://fonte.example/", False, False),
+    ("ponto_ponto", BASE + "/../restrito", False, False),
+    ("ponto", BASE + "/./artigo", False, False),
+    ("pp_cod", BASE + "/%2e%2e/restrito", False, False),
+    ("pp_cod_maiusc", BASE + "/%2E%2E/restrito", False, False),
+    ("pp_misto", BASE + "/.%2e/restrito", False, False),
+    ("barra_cod", BASE + "/..%2frestrito", False, False),
+    ("barra_cod_maiusc", BASE + "%2F..%2Frestrito", False, False),
+    ("contrabarra", BASE + "/..\\restrito", False, False),
+    ("contrabarra_cod", BASE + "/..%5crestrito", False, False),
+    ("dupla_cod", BASE + "/%252e%252e/restrito", False, False),
+    ("ascii_cod", "https://fonte.example/%6eoticias", False, False),
+    ("pct_malformado", BASE + "/%zz", False, False),
+    ("pct_truncado", BASE + "/a%2", False, False),
+    ("ponto_virgula", BASE + "/..;/restrito", False, False),
+    ("barra_dupla", BASE + "//restrito", False, False),
+    ("nao_ascii", BASE + "/notícia", False, False),
+    ("utf8_cod", BASE + "/not%C3%ADcia", False, True),
+    ("consulta_extra", BASE + "?pagina=2", False, False),
+    ("consulta_vazia", BASE + "?", False, False),
+    ("sub_consulta", BASE + "/artigo?utm=x", False, False),
+    ("fragmento", BASE + "#topo", False, False),
+    ("fragmento_vazio", BASE + "#", False, False),
+    ("host_diferente", "https://outra.example/noticias", False, False),
+    ("subdominio", "https://www.fonte.example/noticias", False, False),
+    ("host_sufixo", "https://fonte.example.evil.example/noticias", False, False),
+    ("host_ponto_final", "https://fonte.example./noticias", False, False),
+    ("porta", "https://fonte.example:8443/noticias", False, False),
+    ("porta_padrao", "https://fonte.example:443/noticias", True, True),
+    ("host_maiusc", "https://FONTE.example/noticias", True, True),
+    ("caminho_maiusc", "https://fonte.example/Noticias", False, False),
+    ("curinga", BASE + "/*", False, False),
+]
+
+
+class TestEscopoUrl:
+    @pytest.mark.parametrize("url,exata,sub", [c[1:] for c in CASOS_ESCOPO], ids=[c[0] for c in CASOS_ESCOPO])
+    def test_abrangencia(self, url, exata, sub):
+        assert EXATA.abrange(url) is exata
+        assert SUBARVORE.abrange(url) is sub
+
+    @pytest.mark.parametrize("url", ["http://fonte.example/noticias", "https://u:s@fonte.example/noticias",
+                                     "https://fonte.example/noti\ncias", "ftp://fonte.example/noticias"],
+                             ids=["http", "credenciais", "controle", "ftp"])
+    def test_url_invalida_nunca_abrangida(self, url):
+        assert not EXATA.abrange(url) and not SUBARVORE.abrange(url)
+
+    def test_padrao_e_url_exata(self):
+        assert EXATA.tipo is P.TipoEscopo.URL_EXATA
+        a = P.Autorizacao.from_dict(aut(escopo_urls=[BASE]))
+        assert a.escopo_urls[0].tipo is P.TipoEscopo.URL_EXATA
+        a = P.Autorizacao.from_dict(aut(escopo_urls=[{"url": BASE}]))
+        assert a.escopo_urls[0].tipo is P.TipoEscopo.URL_EXATA
+
+    def test_subarvore_explicita(self):
+        a = P.Autorizacao.from_dict(aut(escopo_urls=[{"url": BASE, "tipo": "subarvore_caminho"}]))
+        assert a.escopo_urls[0].tipo is P.TipoEscopo.SUBARVORE_CAMINHO
+
+    def test_consulta_exata(self):
+        e = P.EscopoUrl("https://fonte.example/api?serie=1&formato=csv")
+        assert e.abrange("https://fonte.example/api?serie=1&formato=csv")
+        for outra in ("?serie=2&formato=csv", "?formato=csv&serie=1", "?serie=1&formato=csv&x=1", "?serie=1", ""):
+            assert not e.abrange("https://fonte.example/api" + outra), outra
+
+    @pytest.mark.parametrize("escopo", [
+        "https://fonte.example/", "https://fonte.example", "https://fonte.example/noticias/*",
+        "https://*.example/noticias", "https://fonte.example/noticias#x", "https://fonte.example/a/../b",
+        "https://fonte.example/a/%2e%2e/b", "https://fonte.example/a\\b", "https://fonte.example//a",
+        "https://fonte.example/a;b", "https://fonte.example./a", "http://fonte.example/a",
+        "https://u:s@fonte.example/a", "https://fonte.example/a?",
+    ], ids=["raiz", "raiz2", "curinga", "curinga_host", "fragmento", "pp", "pp_cod", "contrabarra",
+            "barra_dupla", "ponto_virgula", "ponto_final", "http", "credenciais", "consulta_vazia"])
+    @pytest.mark.parametrize("tipo", list(P.TipoEscopo), ids=lambda t: t.value)
+    def test_escopo_rejeitado(self, escopo, tipo):
+        with pytest.raises(ErroValidacao):
+            P.EscopoUrl(escopo, tipo)
+
+    def test_subarvore_com_consulta_rejeitada(self):
+        with pytest.raises(ErroValidacao, match="consulta"):
+            P.EscopoUrl(BASE + "?a=1", P.TipoEscopo.SUBARVORE_CAMINHO)
+
+    def test_tipo_desconhecido(self):
+        assert "tipo" in _erro(dados([aut(escopo_urls=[{"url": BASE, "tipo": "prefixo"}])]))
+
+    def test_campo_escopo_inesperado(self):
+        assert "desconhecidos" in _erro(dados([aut(escopo_urls=[{"url": BASE, "curinga": True}])]))
+
+    def test_motor_nega_url_ambigua(self):
+        pol = politica([aut(escopo_urls=[{"url": "https://fonte.example/feed/", "tipo": "subarvore_caminho"}]),
+                        aut("uso_profissional")])
+        assert P.autorizar(pol, ctx()).permitido
+        for url in (URL + "#x", "https://fonte.example/feed/../x", "https://fonte.example/feed/%2e%2e/x",
+                    "https://fonte.example/feed/a\\b", URL + "?x=1"):
+            d = P.avaliar(pol, ctx(url=url))
+            assert not d.permitido and d.motivo is Motivo.ESCOPO_INCOMPATIVEL, url
+
+    def test_url_ambigua_bloqueia_mesmo_com_produto(self):
+        a = aut("geracao_resumos", escopo_urls=[], produtos=["briefing_diario"], campos=["resumo"])
+        c = ctx(Modalidade.GERACAO_RESUMOS, metodo=None, url=URL + "#x", campos=("resumo",))
+        d = P.avaliar(politica([a]), c)
+        assert not d.permitido and d.motivo is Motivo.ESCOPO_INCOMPATIVEL
+        assert P.avaliar(politica([a]), ctx(Modalidade.GERACAO_RESUMOS, metodo=None, url=None,
+                                            campos=("resumo",))).permitido
+
+
+# --------------------------------------------------------------------------
+# I - isolamento e elegibilidade operacional cumulativa
+# --------------------------------------------------------------------------
+
+
+def _pol_direta(politicas, operacionais, candidatas):
+    return P.PoliticaPermissoes(1, politicas, operacionais, frozenset(candidatas))
+
+
+class TestIsolamento:
+    def test_ausente_dos_dois_cadastros(self, real):
+        for mod in Modalidade:
+            d = P.avaliar(real, ctx(mod, source_id="fonte_fora_dos_cadastros"))
+            assert not d.permitido and d.motivo is Motivo.FONTE_DESCONHECIDA
+
+    def test_na_politica_fora_do_operacional(self):
+        """YAML com politica positiva para fonte fora do cadastro operacional: rejeitado."""
+        d = dados(COMPLETA)
+        d["operacionais"].append({"source_id": "intrusa", "autorizacoes": COMPLETA})
+        assert "desconhecido" in _erro(d)
+
+    def test_politica_positiva_fonte_desconhecida_direta(self):
+        pf = P.PoliticaFonte("intrusa", P.CategoriaFonte.OPERACIONAL,
+                             tuple(P.Autorizacao.from_dict(a) for a in COMPLETA))
+        with pytest.raises(ErroValidacao, match="ausente dos cadastros"):
+            _pol_direta({"intrusa": pf}, {FONTE: True}, {CANDIDATA})
+
+    def test_categoria_divergente_direta(self):
+        pf = P.PoliticaFonte(CANDIDATA, P.CategoriaFonte.OPERACIONAL)
+        with pytest.raises(ErroValidacao, match="categoria"):
+            _pol_direta({CANDIDATA: pf}, {FONTE: True}, {CANDIDATA})
+
+    def test_duplicidade_direta(self):
+        with pytest.raises(ErroValidacao, match="ao mesmo tempo"):
+            _pol_direta({}, {FONTE: True}, {FONTE})
+
+    def test_operacional_omitida_da_politica(self):
+        assert "ausentes" in _erro(dados(), ops={FONTE: True, "omitida": True})
+        pol = _pol_direta({}, {FONTE: True}, set())
+        assert P.avaliar(pol, ctx()).motivo is Motivo.POLITICA_AUSENTE
+
+    def test_candidata_removida_da_lista_de_bloqueio(self, tmp_path):
+        """Sem a lista de bloqueio, a candidata vira desconhecida, nunca elegivel."""
+        destino = tmp_path / "cfg"
+        shutil.copytree(CONFIG, destino)
+        arq = destino / P.ARQUIVO_PERMISSOES
+        alvo = "- source_id: noaa_cpc"
+        texto = arq.read_text("utf-8")
+        assert texto.count(alvo) == 1
+        arq.write_text(texto.replace("  " + alvo + "\n", ""), "utf-8")
+        p = P.carregar_politica_permissoes(destino)
+        assert "noaa_cpc" not in p.candidatas and "noaa_cpc" not in p.operacionais
+        for mod in Modalidade:
+            r = P.autorizar(p, ctx(mod, source_id="noaa_cpc"))
+            assert not r.permitido and r.decisoes[0].motivo is Motivo.FONTE_DESCONHECIDA
+
+    def test_divergencia_detectada_pelos_testes(self, tmp_path, configuracao):
+        """A mesma verificacao usada pelo CI (cadastro explicito) acusa a lista divergente."""
+        destino = tmp_path / "cfg"
+        shutil.copytree(CONFIG, destino)
+        arq = destino / P.ARQUIVO_PERMISSOES
+        arq.write_text(arq.read_text("utf-8").replace("  - source_id: noaa_cpc\n", ""), "utf-8")
+        cand = [f["source_id"] for f in yaml.safe_load((CONFIG / "fontes_candidatas.yaml").read_text("utf-8"))["fontes"]]
+        ops = {sid: f.enabled for sid, f in configuracao.fontes.items()}
+        with pytest.raises(ErroConfiguracao, match="ausentes"):
+            P.carregar_permissoes(arq, operacionais=ops, candidatas=cand)
+
+    # Elegibilidade cumulativa: cada condicao retirada isoladamente bloqueia.
+    @pytest.mark.parametrize("falta", ["cadastro", "enabled", "nao_candidata", "politica", "autorizacoes"])
+    def test_elegibilidade_cumulativa(self, falta):
+        auts = tuple(P.Autorizacao.from_dict(a) for a in COMPLETA)
+        politicas = {FONTE: P.PoliticaFonte(FONTE, P.CategoriaFonte.OPERACIONAL, auts)}
+        ops, cand = {FONTE: True}, set()
+        if falta == "cadastro":
+            ops, politicas = {}, {}
+        elif falta == "enabled":
+            ops = {FONTE: False}
+        elif falta == "nao_candidata":
+            ops = {}
+            cand = {FONTE}
+            politicas = {FONTE: P.PoliticaFonte(FONTE, P.CategoriaFonte.CANDIDATA, auts)}
+        elif falta == "politica":
+            politicas = {}
+        elif falta == "autorizacoes":
+            politicas = {FONTE: P.PoliticaFonte(FONTE, P.CategoriaFonte.OPERACIONAL)}
+        assert P.autorizar(_pol_direta(politicas, ops, cand), ctx()).permitido is False
+        completo = _pol_direta({FONTE: P.PoliticaFonte(FONTE, P.CategoriaFonte.OPERACIONAL, auts)},
+                               {FONTE: True}, set())
+        assert P.autorizar(completo, ctx()).permitido
+
+    def test_pacote_nao_le_cadastro_de_candidatas(self):
+        assert "fontes_candidatas" not in Path(P.__file__).read_text("utf-8")
+
+
+# --------------------------------------------------------------------------
+# J - composicao: avaliar() isolado x autorizar() cumulativo
+# --------------------------------------------------------------------------
+
+
+class TestComposicao:
+    def test_avaliar_favoravel_nao_implica_composta(self):
+        pol = politica([aut()])
+        assert P.avaliar(pol, ctx()).permitido
+        assert not P.autorizar(pol, ctx()).permitido
+
+    def test_trechos_nao_implicam_integral(self):
+        pol = politica([aut(campos=["titulo", "link", "trecho", "texto_integral"]), aut("uso_profissional")])
+        assert P.autorizar(pol, ctx()).permitido
+        for mod in (Modalidade.COLETA_INTEGRAL, Modalidade.ENVIO_IA_INTEGRAL):
+            c = ctx(mod, campos=("texto_integral",), metodo=CollectionMethod.RSS if mod is Modalidade.COLETA_INTEGRAL else None)
+            assert not P.autorizar(pol, c).permitido
+
+    def test_metadados_nao_servem_de_fallback_para_trechos(self):
+        pol = politica([aut("coleta_outros_metadados", campos=["titulo", "data"]), aut("uso_profissional")])
+        assert P.autorizar(pol, ctx(Modalidade.COLETA_OUTROS_METADADOS, campos=("data",))).permitido
+        r = P.autorizar(pol, ctx())
+        assert not r.permitido and r.bloqueios[0].motivo is Motivo.AUTORIZACAO_AUSENTE
+        assert [d.modalidade for d in r.decisoes] == ["coleta_trechos", "uso_profissional"]
+
+    def test_coleta_nao_implica_transferencia_ia(self):
+        pol = politica(COMPLETA)
+        for mod in (Modalidade.ENVIO_IA_METADADOS, Modalidade.ENVIO_IA_TRECHOS):
+            r = P.autorizar(pol, ctx(mod, metodo=None))
+            assert not r.permitido and r.bloqueios[0].modalidade == mod.value
+
+    def test_p15_ausente_bloqueia_todas(self):
+        auts = [aut(m.value) for m in Modalidade if m is not Modalidade.USO_PROFISSIONAL]
+        pol = politica(auts)
+        for m in Modalidade:
+            if m is not Modalidade.USO_PROFISSIONAL:
+                r = P.autorizar(pol, ctx(m))
+                assert not r.permitido and "uso_profissional" in [d.modalidade for d in r.bloqueios]
+
+    def test_requisitos_publicacao_titulos(self):
+        M = Modalidade
+        assert P.requisitos(M.PUBLICACAO_TITULOS_LINKS) == (M.PUBLICACAO_TITULOS_LINKS, M.COLETA_TITULOS_LINKS,
+                                                            M.USO_PROFISSIONAL)
+
+    def test_requisitos_sem_ciclos_nem_implicacao_inversa(self):
+        for m in Modalidade:
+            for r in P.requisitos(m)[1:]:
+                assert m not in P.requisitos(r)
+
+
+# --------------------------------------------------------------------------
+# K - finalidades
+# --------------------------------------------------------------------------
+
+
+class TestFinalidades:
+    def test_identificadores(self):
+        assert [f.value for f in Finalidade] == ["briefing_interno", "publicacao_publica_nao_monetizada"]
+
+    def test_p15_precisa_da_mesma_finalidade(self):
+        pub = "publicacao_publica_nao_monetizada"
+        auts = [aut(finalidades=["briefing_interno", pub]), aut("uso_profissional")]  # P15 so interno
+        c = ctx(finalidade=Finalidade.PUBLICACAO_PUBLICA_NAO_MONETIZADA)
+        r = P.autorizar(politica(auts), c)
+        assert not r.permitido
+        assert [(d.modalidade, d.motivo) for d in r.bloqueios] == [("uso_profissional", Motivo.FINALIDADE_INCOMPATIVEL)]
+
+    def test_modalidade_sem_a_finalidade(self):
+        pub = "publicacao_publica_nao_monetizada"
+        auts = [aut(), aut("uso_profissional", finalidades=["briefing_interno", pub])]
+        r = P.autorizar(politica(auts), ctx(finalidade=Finalidade.PUBLICACAO_PUBLICA_NAO_MONETIZADA))
+        assert [(d.modalidade, d.motivo) for d in r.bloqueios] == [("coleta_trechos", Motivo.FINALIDADE_INCOMPATIVEL)]
+
+    def test_finalidade_desconhecida_rejeitada(self):
+        assert "finalidades" in _erro(dados([aut(finalidades=["comercial"])]))
