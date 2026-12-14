@@ -48,10 +48,12 @@ config/
   temas.yaml              # 7 temas editoriais
   fontes.yaml             # cadastro de fontes (nenhuma habilitada para coleta)
   regras.yaml             # regras de negócio (fonte única dos parâmetros da janela)
+  permissoes_fontes.yaml  # permissões por fonte e modalidade (padrão negar; nenhuma autorização)
 src/briefing/
   models.py               # contratos de dados (dataclasses validadas)
   janela.py               # janela temporal e elegibilidade
   configuracao.py         # carregamento seguro e validação dos YAML
+  permissoes.py           # contrato de permissões e motor de decisão (sem rede, sem execução)
 tests/                    # pytest, sem rede, sem APIs, sem relógio do sistema
 docs/                     # portal e edições publicadas (preservados, não gerados aqui)
 ```
@@ -859,6 +861,228 @@ A Fase 1B.2 avaliará extrair estes componentes de `scripts/` para
 A unificação definitiva da redação de URLs (`redigir_url`) fica para essa
 fase.
 
+## Permissões das fontes (Fase 1B.2A)
+
+Contrato mínimo, implementado em `src/briefing/permissoes.py` e
+`config/permissoes_fontes.yaml`. Ele **decide**; não executa nenhuma operação.
+Também **não** está integrado ao diagnóstico nem a um cliente HTTP. A extração
+do núcleo de rede fica para a 1B.2B e a integração para a 1B.2C.
+
+**Estado atual: todas as 50 fontes (25 operacionais e 25 candidatas) × 15
+modalidades = 750 combinações estão bloqueadas.** Nenhuma fonte real tem
+autorização, nem as oficiais. O motivo é `fonte_operacional_desabilitada` nas
+operacionais (todas com `enabled: false`) e `fonte_candidata` nas candidatas.
+Habilitar uma fonte operacional sem um registro de autorização resulta em
+`autorizacao_ausente`.
+
+### Camadas separadas
+
+Cada camada é independente, e nenhuma implica a seguinte:
+
+1. evidência documental;
+2. interpretação jurídica;
+3. decisão humana;
+4. habilitação da fonte (`enabled` em `fontes.yaml`);
+5. autorização de cada operação;
+6. execução.
+
+Nada é autorizado por padrão (`padrao: negar`). Nenhum destes itens autoriza
+operação alguma:
+
+- feed RSS;
+- HTTP 200;
+- licença genérica;
+- `robots.txt` permissivo;
+- política de privacidade;
+- ausência de proibição expressa;
+- cadastro em `fontes.yaml`;
+- `enabled: true`.
+
+O limite técnico de 600 caracteres do trecho também não é autorização
+jurídica. Esta documentação não é parecer jurídico.
+
+### Modalidades (identificadores estáveis)
+
+| Código | Identificador | Código | Identificador |
+|---|---|---|---|
+| P01 | `coleta_titulos_links` | P09 | `envio_ia_integral` |
+| P02 | `coleta_outros_metadados` | P10 | `geracao_resumos` |
+| P03 | `coleta_trechos` | P11 | `publicacao_titulos_links` |
+| P04 | `coleta_integral` | P12 | `publicacao_resumos` |
+| P05 | `armazenamento_temporario` | P13 | `publicacao_trechos` |
+| P06 | `armazenamento_persistente` | P14 | `retencao` |
+| P07 | `envio_ia_metadados` | P15 | `uso_profissional` |
+| P08 | `envio_ia_trechos` | | |
+
+**Modalidades independentes.** Não existe permissão genérica nem dedução entre
+modalidades. Também não existe fallback: se o envio de trechos à IA estiver
+bloqueado, o sistema não passa a enviar só os metadados.
+
+**Exigências cumulativas** (`requisitos()` e `autorizar()`). Toda modalidade
+exige também `uso_profissional`. Além disso:
+
+- `armazenamento_persistente` exige `retencao`;
+- `envio_ia_trechos` e `publicacao_trechos` exigem `coleta_trechos`;
+- `envio_ia_integral` exige `coleta_integral`;
+- `publicacao_resumos` exige `geracao_resumos`.
+
+A geração de resumos **não** autoriza a publicação deles.
+
+**Eliminação segura.** `avaliar_eliminacao()` sempre permite eliminar dados, e
+essa decisão não depende de autorização de retenção. A função só registra a
+decisão; não apaga nada.
+
+### Contrato de evidência e aprovação (para autorizações futuras)
+
+Cada registro em `autorizacoes` vale para **uma** modalidade de **uma** fonte
+operacional. Não pode haver mais de um registro por modalidade.
+
+**Campos obrigatórios:**
+
+- `modalidade`;
+- `finalidades`: `briefing_interno` e/ou `publicacao_publica_nao_monetizada`;
+- `campos`: dispensado somente em `uso_profissional`;
+- `metodos`: obrigatório nas coletas P01–P04 e proibido nas demais
+  modalidades;
+- escopo: `escopo_urls` (prefixos HTTPS específicos, sem curinga, sem domínio
+  inteiro e sem fragmento) e/ou `produtos`;
+- `evidencias`: ao menos uma;
+- `revisao_documental`: `pendente` ou `concluida`;
+- `aprovacao`: `situacao`, `responsavel` e `data_decisao`;
+- `valida_de` e `valida_ate`.
+
+**Campos opcionais:**
+
+- `vigencia`: `ativa`, `suspensa` ou `revogada`;
+- `atribuicao`;
+- `limite_requisicoes_dia`;
+- `prazo_retencao_dias`: obrigatório em P06 e P14;
+- `limitacoes`.
+
+**Evidência documental:**
+
+- `tipo`: `licenca`, `termos_de_uso`, `autorizacao_escrita` ou
+  `outro_fundamento_aprovado`;
+- `documento`;
+- `url` oficial (HTTPS);
+- `data_consulta`;
+- `limitacoes`;
+- campos opcionais: `versao`, `data_documento` e `sha256`.
+
+A ausência de data do documento ou de hash é preservada, nunca inventada. O
+hash, sozinho, não autoriza nada.
+
+**Regras de coerência** (violações são rejeitadas no carregamento):
+
+- Aprovação humana registrada exige revisão documental concluída.
+- Aprovação `aprovada` ou `negada` exige responsável e data.
+- `pendente` não pode ter responsável nem data.
+- A data de consulta deve ser menor ou igual à data da decisão, e esta menor
+  ou igual a `valida_de`.
+- `valida_ate` deve ser maior ou igual a `valida_de`.
+- Suspensão e revogação exigem decisão registrada.
+- No YAML, as datas devem vir entre aspas (`"AAAA-MM-DD"`).
+- Booleanos não são aceitos como números.
+
+### Motor de decisão
+
+`avaliar(politica, ContextoOperacao)` devolve uma `Decisao` com estes campos:
+`permitido`, `motivo`, `source_id`, `modalidade`, `detalhe`, `evidencias` e
+`responsavel`.
+
+O `ContextoOperacao` informa:
+
+- fonte, modalidade, finalidade;
+- `momento` (com fuso, fornecido pelo chamador);
+- método, URL e/ou produto, campos;
+- condições verificáveis: atribuição garantida, requisições no dia e dias de
+  retenção.
+
+O motor é determinístico: não lê o relógio e não faz DNS, HTTP nem chamadas a
+APIs. A validade é avaliada pelo dia civil em `America/Sao_Paulo`.
+
+Os motivos são verificados nesta ordem:
+
+1. `fonte_desconhecida`
+2. `modalidade_desconhecida`
+3. `fonte_candidata` (vale mesmo com política positiva: a candidata só se
+   torna elegível por promoção formal ao cadastro operacional, em fase
+   própria)
+4. `politica_ausente`
+5. `fonte_operacional_desabilitada`
+6. `autorizacao_ausente`
+7. `autorizacao_revogada`, `autorizacao_suspensa`
+8. `revisao_documental_pendente`
+9. `aprovacao_humana_pendente`, `aprovacao_humana_negada`
+10. `autorizacao_ainda_nao_vigente`, `autorizacao_vencida`
+11. `finalidade_incompativel`
+12. `metodo_incompativel`
+13. `escopo_incompativel`
+14. `condicoes_nao_satisfeitas`
+15. `autorizada`
+
+### Cadastros e carregamento
+
+`carregar_politica_permissoes(diretorio=None, *, ambiente=None)` segue a mesma
+resolução de diretório de `carregar_configuracao`: argumento, depois
+`BRIEFING_CONFIG_DIR`, depois o checkout. O carregamento não depende do cwd, e
+o contrato dos três YAML obrigatórios não muda. O YAML é lido pelo mesmo
+carregador seguro, que rejeita tags inseguras, chaves duplicadas e campos
+desconhecidos.
+
+- A seção `operacionais` deve coincidir exatamente com `fontes.yaml`.
+- A seção `candidatas` é a lista de bloqueio das fontes de
+  `fontes_candidatas.yaml`.
+
+O pacote mantém a invariante histórica de não ler o cadastro de candidatas.
+Por isso a correspondência das candidatas é verificada pelos testes, e não
+pelo carregador.
+
+### Representação futura do bloqueio na coleta (proposta, não implementada)
+
+O enum `CollectionStatus` **não** foi alterado. Propostas para uma fase
+futura:
+
+- **(a)** usar `SOURCE_NOT_QUERIED` com `error_code` estruturado
+  `permissao_<motivo>`, por exemplo `permissao_autorizacao_ausente`;
+- **(b)** criar uma extensão versionada do contrato com um estado próprio,
+  como `blocked_not_authorized`.
+
+Em ambos os casos, uma fonte bloqueada **nunca** recebe `SUCCESS_EMPTY`.
+Ausência de autorização não significa ausência de notícias.
+
+### Superfícies públicas (controles futuros, ainda não implementados)
+
+Antes de qualquer armazenamento, envio à IA ou publicação, cada uma destas
+superfícies precisará de controle próprio, verificado contra as permissões:
+
+- commits;
+- artifacts do Actions;
+- logs;
+- caches;
+- step summaries;
+- arquivos temporários;
+- prompts;
+- respostas brutas da IA;
+- HTML público em `docs/`.
+
+**Nenhuma delas está protegida por este módulo hoje.** Esta fase não cria
+armazenamento, retenção, envio à IA nem publicação.
+
+### Observações documentais da auditoria (sem alteração de cadastros)
+
+Registradas apenas como observação para fases futuras. Não alteram cadastros,
+prioridades configuradas nem permissões.
+
+- Prioridade estratégica alta: OpenAI, INMET, NOAA CPC, ANTT.
+- Prioridade média: Microsoft Research, Conab.
+- Prioridade alta de cobertura temática: fertilizantes, ANDA, carvão vegetal,
+  biorredutores.
+- BHKP com prioridade alta na futura Fase 4.
+- A API de busca é importante para os 7 temas.
+- Há indícios de CAPTCHA nas páginas de IBÁ, Valor, G1 e InfoMoney. A
+  limitação está registrada e não deve ser contornada.
+
 ## Regras temporais aprovadas
 
 - Fuso: `America/Sao_Paulo` (IANA via `zoneinfo`; nunca offset fixo UTC−3).
@@ -1042,6 +1266,10 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
   documentado.
 - O CI não tem proteção de branch associada (configuração administrativa fora
   do escopo): um check com falha não bloqueia o merge automaticamente.
+- O contrato de permissões (Fase 1B.2A) ainda não está integrado ao
+  diagnóstico nem a nenhum coletor. Ele decide, mas não impede operações por
+  si só. A correspondência da lista de candidatas com
+  `fontes_candidatas.yaml` é garantida por testes, não pelo carregador.
 - O pacote `briefing` ainda não faz requisições HTTP. A proteção contra SSRF
   existe só no script de diagnóstico (`scripts/diagnosticar_fontes.py`). A
   extração dela é **requisito obrigatório da Fase 1B.2**, antes de qualquer
@@ -1066,8 +1294,11 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
 | 1B.1B.2A | Investigação documental para ampliação | concluída (relatório auditado) |
 | 1B.1B.2B | Cadastro isolado de candidatas e grupos de ampliação | integrada à main (PR #4) |
 | 1B.1B.2C–2D | Execução e consolidação dos 5 grupos de ampliação | concluídas (08/12/2026; nenhuma fonte habilitada) |
-| 1B.1B.2E | Grupo complementar das candidatas (`ampliacao_complementar`) | **etapa atual** (implementado; não executado) |
-| 1B.2 | Extração do núcleo de rede para `src/briefing/` | não iniciada |
+| 1B.1B.2E | Grupo complementar das candidatas (`ampliacao_complementar`) | integrada à main (PR #5) |
+| 1B.1B.3–4 | Execução, validação e matriz definitiva de encaminhamento | concluídas (documentais; nenhuma fonte habilitada) |
+| 1B.2A | Contrato mínimo de permissões das fontes (`permissoes.py`) | **etapa atual** (todas as 750 combinações bloqueadas) |
+| 1B.2B | Extração do núcleo de rede para `src/briefing/` | não iniciada |
+| 1B.2C | Integração das permissões ao núcleo de rede | não iniciada |
 | 1B | Coletores RSS e fontes diretas (com proteção SSRF) | não iniciada |
 | 1C | Workflow experimental de coleta | não iniciada |
 | 1D | Avaliação e integração de API de pesquisa | não iniciada |
