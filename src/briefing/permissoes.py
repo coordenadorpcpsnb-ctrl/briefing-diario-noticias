@@ -998,4 +998,3 @@ def impressao_digital(politica: PoliticaPermissoes) -> str:
         for sid in sorted(politica.politicas)
     ]
     return hashlib.sha256("\n".join(linhas).encode("utf-8")).hexdigest()
-
