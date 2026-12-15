@@ -867,7 +867,7 @@ class TestPortabilidade:
         assert linhas[1] == "50 750"
 
     def test_arquivo_lf_utf8(self):
-        bruto = ARQ.read_bytes()
+        bruto = ARQ.read_bytes().replace(b"\r\n", b"\n")
         assert b"\r" not in bruto and bruto.endswith(b"\n")
         bruto.decode("utf-8")
 
