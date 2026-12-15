@@ -1,0 +1,83 @@
+# Politica de permissoes por fonte e modalidade (Fase 1B.2A).
+#
+# PADRAO NEGAR: nenhuma modalidade e autorizada por omissao. Cada fonte abaixo
+# NAO possui autorizacoes; portanto todas as 50 fontes x 15 modalidades (750
+# combinacoes) resultam em decisao BLOQUEADA no motor briefing.permissoes.
+#
+# Este arquivo NAO e parecer juridico. A presenca de uma fonte aqui nao
+# autoriza coleta, armazenamento, envio a IA, geracao ou publicacao. RSS,
+# HTTP 200, licenca generica, robots.txt permissivo, politica de privacidade,
+# ausencia de proibicao expressa ou o cadastro em fontes.yaml NAO autorizam.
+# "enabled: true" em fontes.yaml, sozinho, tambem nao autoriza nada.
+#
+# Uma autorizacao futura (lista "autorizacoes" de uma fonte operacional) exige,
+# por modalidade: evidencia documental rastreavel, revisao documental
+# concluida, aprovacao humana explicita (responsavel e data), escopo exato
+# (URLs especificas ou produtos), metodo, finalidade, campos, validade e
+# condicoes verificaveis. Ver README, secao "Permissoes das fontes".
+#
+# Fontes candidatas permanecem inelegiveis mesmo com autorizacao documental:
+# exigem promocao formal ao cadastro operacional em fase propria.
+#
+# "operacionais" deve coincidir exatamente com config/fontes.yaml (validado no
+# carregamento). "candidatas" e a lista de bloqueio das fontes de
+# config/fontes_candidatas.yaml; a correspondencia e verificada pelos testes
+# (o pacote nao le o cadastro de candidatas).
+versao: 1
+padrao: negar
+
+# 25 fontes operacionais (config/fontes.yaml) - nenhuma autorizacao.
+operacionais:
+  - source_id: reuters
+  - source_id: associated_press
+  - source_id: bloomberg
+  - source_id: financial_times
+  - source_id: wall_street_journal
+  - source_id: bbc
+  - source_id: valor_economico
+  - source_id: folha_de_s_paulo
+  - source_id: estadao
+  - source_id: o_globo
+  - source_id: g1
+  - source_id: infomoney
+  - source_id: agencia_brasil
+  - source_id: banco_central
+  - source_id: ibge
+  - source_id: ministerio_fazenda
+  - source_id: ministerio_mdic
+  - source_id: ministerio_mma
+  - source_id: instituto_aco_brasil
+  - source_id: iba
+  - source_id: mais_floresta
+  - source_id: malinovski
+  - source_id: imaflora
+  - source_id: embrapa_florestas
+  - source_id: forests_news
+
+# 25 fontes candidatas (config/fontes_candidatas.yaml) - inelegiveis.
+candidatas:
+  - source_id: openai
+  - source_id: google_deepmind
+  - source_id: mit_technology_review
+  - source_id: anthropic
+  - source_id: microsoft_research
+  - source_id: iufro
+  - source_id: sif
+  - source_id: ipef
+  - source_id: inpe
+  - source_id: fao
+  - source_id: itto
+  - source_id: worldsteel
+  - source_id: sp_global_commodity_insights
+  - source_id: steelorbis
+  - source_id: abm
+  - source_id: conab
+  - source_id: ipea
+  - source_id: epe
+  - source_id: ons
+  - source_id: ccee
+  - source_id: antt
+  - source_id: antaq
+  - source_id: inmet
+  - source_id: wmo
+  - source_id: noaa_cpc
