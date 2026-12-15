@@ -1067,7 +1067,17 @@ São **rejeitados** no escopo:
 - host com ponto final;
 - escopo equivalente ao domínio inteiro.
 
-Bytes UTF-8 codificados (`%C3%AD`) são aceitos e comparados literalmente.
+Bytes UTF-8 codificados (`%C3%AD`) só são aceitos quando cada sequência
+contígua de `%XX` forma UTF-8 estrito. São rejeitados, por exemplo:
+
+- bytes soltos (`%FF`, `%80`);
+- formas longas (`%C0%AE`, `%C0%AF`);
+- sequências truncadas (`%E2%82`);
+- surrogates (`%ED%A0%80`);
+- valores acima de U+10FFFF (`%F4%90%80%80`).
+
+A decodificação serve apenas a essa validação. A comparação continua sendo
+literal: `%C3%A9` é diferente de `%c3%a9`.
 Hosts e subdomínios diferentes, assim como portas diferentes, ficam fora do
 escopo. No motor, uma URL de contexto ambígua sempre resulta em
 `escopo_incompativel`, mesmo quando um produto coincidiria.
@@ -1147,6 +1157,12 @@ cadastro operacional, ela é `fonte_desconhecida`.
 - operacionais e candidatas são disjuntas;
 - toda política pertence a uma fonte cadastrada;
 - a categoria de cada política coincide com o cadastro.
+
+Além disso, `politicas` e `operacionais` são expostos como cópias defensivas
+somente leitura (`MappingProxyType`). Depois da construção, não é possível
+inserir, remover ou substituir políticas nem alterar a habilitação de uma
+fonte. Mudanças nos dicionários passados ao construtor também não afetam a
+política já construída.
 
 ### Representação futura do bloqueio na coleta (proposta, não implementada)
 
@@ -1380,6 +1396,9 @@ incoerências entre `mandatory` e `mandatory_themes`. A validação de URL é
   diagnóstico nem a nenhum coletor. Ele decide, mas não impede operações por
   si só. A correspondência da lista de candidatas com
   `fontes_candidatas.yaml` é garantida por testes, não pelo carregador.
+- A impressão digital estrutural (`impressao_digital`) cobre só fonte,
+  categoria e modalidades autorizadas. Ela não substitui um hash integral das
+  evidências e das autorizações.
 - O pacote `briefing` ainda não faz requisições HTTP. A proteção contra SSRF
   existe só no script de diagnóstico (`scripts/diagnosticar_fontes.py`). A
   extração dela é **requisito obrigatório da Fase 1B.2**, antes de qualquer

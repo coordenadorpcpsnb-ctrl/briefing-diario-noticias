@@ -1209,3 +1209,121 @@ class TestFinalidades:
 
     def test_finalidade_desconhecida_rejeitada(self):
         assert "finalidades" in _erro(dados([aut(finalidades=["comercial"])]))
+
+
+# --------------------------------------------------------------------------
+# L - imutabilidade da politica (auditoria independente da PR #6)
+# --------------------------------------------------------------------------
+
+
+class TestImutabilidade:
+    def _pol(self):
+        ops = {FONTE: True}
+        pols = {FONTE: P.PoliticaFonte(FONTE, P.CategoriaFonte.OPERACIONAL,
+                                       tuple(P.Autorizacao.from_dict(a) for a in COMPLETA))}
+        return P.PoliticaPermissoes(1, pols, ops, frozenset({CANDIDATA})), ops, pols
+
+    def test_inserir(self):
+        pol, _, pols = self._pol()
+        with pytest.raises(TypeError):
+            pol.politicas["intrusa"] = pols[FONTE]  # type: ignore[index]
+
+    def test_remover(self):
+        pol, _, _ = self._pol()
+        with pytest.raises(TypeError):
+            del pol.politicas[FONTE]  # type: ignore[attr-defined]
+        with pytest.raises(AttributeError):
+            pol.politicas.pop(FONTE)  # type: ignore[attr-defined]
+
+    def test_substituir(self):
+        pol, _, _ = self._pol()
+        with pytest.raises(TypeError):
+            pol.politicas[FONTE] = P.PoliticaFonte(FONTE, P.CategoriaFonte.OPERACIONAL)  # type: ignore[index]
+        with pytest.raises(FrozenInstanceError):
+            pol.politicas = {}  # type: ignore[misc]
+
+    def test_habilitacao(self):
+        pol, _, _ = self._pol()
+        with pytest.raises(TypeError):
+            pol.operacionais[FONTE] = False  # type: ignore[index]
+        with pytest.raises(AttributeError):
+            pol.operacionais.update({FONTE: False})  # type: ignore[attr-defined]
+
+    def test_originais_nao_afetam(self):
+        pol, ops, pols = self._pol()
+        antes = P.autorizar(pol, ctx()).permitido
+        ops[FONTE] = False
+        pols.clear()
+        ops["intrusa"] = True
+        assert pol.operacionais == {FONTE: True} and FONTE in pol.politicas and "intrusa" not in pol.operacionais
+        assert P.autorizar(pol, ctx()).permitido is antes is True
+
+    def test_contrato_mapping(self):
+        from collections.abc import Mapping
+        pol, _, _ = self._pol()
+        assert isinstance(pol.politicas, Mapping) and isinstance(pol.operacionais, Mapping)
+        assert dict(pol.operacionais) == {FONTE: True} and list(pol.politicas) == [FONTE]
+
+    def test_real_imutavel_e_bloqueada(self, real):
+        with pytest.raises(TypeError):
+            real.operacionais["reuters"] = True  # type: ignore[index]
+        with pytest.raises(TypeError):
+            real.politicas["reuters"] = real.politicas["noaa_cpc"]  # type: ignore[index]
+        d1 = [P.autorizar(real, ctx(m, source_id=s)).permitido for s, m in real.combinacoes()]
+        d2 = [P.autorizar(real, ctx(m, source_id=s)).permitido for s, m in real.combinacoes()]
+        assert d1 == d2 and len(d1) == 750 and not any(d1)
+
+
+# --------------------------------------------------------------------------
+# M - UTF-8 estrito nos bytes codificados das URLs
+# --------------------------------------------------------------------------
+
+UTF8_VALIDOS = [("i_agudo", "%C3%AD"), ("e_agudo", "%C3%A9"), ("euro", "%E2%82%AC"),
+                ("quatro_bytes", "%F0%9F%8C%B3"), ("maiusc_minusc", "%c3%a9"), ("dois_chars", "%C3%A7%C3%A3o")]
+UTF8_INVALIDOS = [("ff", "%FF"), ("continuacao", "%80"), ("longa_ponto", "%C0%AE"), ("longa_barra", "%C0%AF"),
+                  ("truncada", "%E2%82"), ("surrogate", "%ED%A0%80"), ("acima_max", "%F4%90%80%80"),
+                  ("truncada_4", "%F0%9F%8C"), ("inicio_sem_cont", "%C3a"), ("cont_extra", "%C3%A9%A9"),
+                  ("fe", "%FE"), ("longa_3", "%E0%80%AF"), ("cont_quebrada", "%E2%82a%AC")]
+
+
+class TestUtf8Urls:
+    @pytest.mark.parametrize("cod", [c for _, c in UTF8_VALIDOS], ids=[i for i, _ in UTF8_VALIDOS])
+    def test_valido_aceito(self, cod):
+        url = f"https://fonte.example/noticias/a{cod}"
+        assert P.EscopoUrl(url).abrange(url)
+        assert P.EscopoUrl("https://fonte.example/noticias", P.TipoEscopo.SUBARVORE_CAMINHO).abrange(url)
+        assert P.EscopoUrl(f"https://fonte.example/api?q={cod}").abrange(f"https://fonte.example/api?q={cod}")
+
+    @pytest.mark.parametrize("cod", [c for _, c in UTF8_INVALIDOS], ids=[i for i, _ in UTF8_INVALIDOS])
+    @pytest.mark.parametrize("tipo", list(P.TipoEscopo), ids=lambda t: t.value)
+    def test_escopo_invalido(self, cod, tipo):
+        with pytest.raises(ErroValidacao, match="UTF-8"):
+            P.EscopoUrl(f"https://fonte.example/noticias/a{cod}", tipo)
+
+    @pytest.mark.parametrize("cod", [c for _, c in UTF8_INVALIDOS], ids=[i for i, _ in UTF8_INVALIDOS])
+    def test_consulta_invalida(self, cod):
+        with pytest.raises(ErroValidacao, match="UTF-8"):
+            P.EscopoUrl(f"https://fonte.example/api?q={cod}")
+
+    @pytest.mark.parametrize("cod", [c for _, c in UTF8_INVALIDOS], ids=[i for i, _ in UTF8_INVALIDOS])
+    def test_contexto_invalido_bloqueado(self, cod):
+        sub = P.EscopoUrl("https://fonte.example/noticias", P.TipoEscopo.SUBARVORE_CAMINHO)
+        assert not sub.abrange(f"https://fonte.example/noticias/a{cod}")
+        pol = politica([aut(escopo_urls=[{"url": "https://fonte.example/noticias", "tipo": "subarvore_caminho"}]),
+                        aut("uso_profissional")])
+        d = P.avaliar(pol, ctx(url=f"https://fonte.example/noticias/a{cod}"))
+        assert not d.permitido and d.motivo is Motivo.ESCOPO_INCOMPATIVEL
+
+    def test_invalido_bloqueia_mesmo_com_produto(self):
+        a = aut("geracao_resumos", escopo_urls=[], produtos=["briefing_diario"], campos=["resumo"])
+        c = ctx(Modalidade.GERACAO_RESUMOS, metodo=None, url="https://fonte.example/x%C0%AE", campos=("resumo",))
+        d = P.avaliar(politica([a]), c)
+        assert not d.permitido and d.motivo is Motivo.ESCOPO_INCOMPATIVEL
+
+    def test_comparacao_continua_literal(self):
+        e = P.EscopoUrl("https://fonte.example/noticias/caf%C3%A9")
+        assert e.abrange("https://fonte.example/noticias/caf%C3%A9")
+        assert not e.abrange("https://fonte.example/noticias/caf%c3%a9")
+
+    def test_validacao_no_yaml(self):
+        assert "UTF-8" in _erro(dados([aut(escopo_urls=["https://fonte.example/feed/x%C0%AF"])]))

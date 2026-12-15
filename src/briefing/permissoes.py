@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Iterable, Mapping
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -288,6 +289,14 @@ _PORTA_PADRAO = {"https": 443}
 _HEX = frozenset("0123456789abcdefABCDEF")
 
 
+def _validar_utf8(sequencia: bytearray, campo: str) -> None:
+    if sequencia:
+        try:
+            bytes(sequencia).decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise ErroValidacao(campo, "bytes codificados com '%' nao formam UTF-8 valido") from None
+
+
 @dataclass(frozen=True)
 class _UrlAnalisada:
     esquema: str
@@ -307,7 +316,8 @@ def _analisar_url(url: Any, campo: str) -> _UrlAnalisada:
     segmentos vazios, ``.`` e ``..``, ``%`` malformado e QUALQUER caractere
     ASCII codificado com ``%`` (ex.: ``%2e``, ``%2f``, ``%5c``, ``%25``, que
     tambem cobre codificacao dupla). Bytes nao ASCII codificados (``%C3%A9``)
-    sao aceitos e comparados literalmente. Nada e decodificado nem resolvido.
+    sao aceitos somente se cada sequencia contigua for UTF-8 estrito, e sao
+    comparados literalmente. Nada e decodificado nem resolvido.
     """
     if isinstance(url, str):
         for proibido, motivo in (("#", "fragmento"), ("\\", "barra invertida"), ("*", "curinga")):
@@ -335,14 +345,25 @@ def _analisar_url(url: Any, campo: str) -> _UrlAnalisada:
     if url.endswith("?"):
         raise ErroValidacao(campo, "'?' sem consulta e ambiguo")
     alvo = caminho + ("?" + partes.query if partes.query else "")
-    i = alvo.find("%")
-    while i != -1:
-        par = alvo[i + 1:i + 3]
-        if len(par) != 2 or not set(par) <= _HEX:
-            raise ErroValidacao(campo, "codificacao '%' malformada")
-        if int(par, 16) < 0x80:
-            raise ErroValidacao(campo, "caractere ASCII codificado com '%' e ambiguo (ex.: %2e, %2f, %25)")
-        i = alvo.find("%", i + 3)
+    # Cada sequencia contigua de bytes %XX deve formar UTF-8 estrito (sem bytes
+    # soltos, truncamento, formas longas, surrogates ou valores > U+10FFFF).
+    # A decodificacao serve so a validacao; a URL continua comparada literalmente.
+    sequencia = bytearray()
+    i = 0
+    while i < len(alvo):
+        if alvo[i] == "%":
+            par = alvo[i + 1:i + 3]
+            if len(par) != 2 or not set(par) <= _HEX:
+                raise ErroValidacao(campo, "codificacao '%' malformada")
+            if int(par, 16) < 0x80:
+                raise ErroValidacao(campo, "caractere ASCII codificado com '%' e ambiguo (ex.: %2e, %2f, %25)")
+            sequencia.append(int(par, 16))
+            i += 3
+            continue
+        _validar_utf8(sequencia, campo)
+        sequencia.clear()
+        i += 1
+    _validar_utf8(sequencia, campo)
     porta = partes.port if partes.port is not None else _PORTA_PADRAO[esquema]
     return _UrlAnalisada(esquema, host, porta, caminho, partes.query if partes.query else None)
 
@@ -630,8 +651,10 @@ class PoliticaPermissoes:
                 raise ErroValidacao(f"politicas.{sid}", "politica para fonte ausente dos cadastros")
             if pol.categoria is not esperado:
                 raise ErroValidacao(f"politicas.{sid}", f"categoria divergente do cadastro ({esperado.value})")
-        object.__setattr__(self, "politicas", dict(self.politicas))
-        object.__setattr__(self, "operacionais", dict(self.operacionais))
+        # Copias defensivas expostas somente para leitura (dataclass congelada nao
+        # impede mutacao de dicionarios internos).
+        object.__setattr__(self, "politicas", MappingProxyType(dict(self.politicas)))
+        object.__setattr__(self, "operacionais", MappingProxyType(dict(self.operacionais)))
 
     def combinacoes(self) -> tuple[tuple[str, Modalidade], ...]:
         """Todas as combinacoes fonte x modalidade, em ordem deterministica."""
